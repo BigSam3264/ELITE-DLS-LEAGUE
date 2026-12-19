@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Copy, Eye, LogOut } from 'lucide-react';
+import { Check, Copy, Eye, Gavel, LogOut } from 'lucide-react';
 import type { AuthSession, Match, RegisteredTeam } from '../types/league';
 import {
   buildLeagueShareSummary,
@@ -13,6 +13,7 @@ import {
 } from '../utils/leagueStats';
 import { formatFixtureWindow, isMatchDropped } from '../utils/scheduler';
 import { computeStandings, formatMatchDate, getGoalDifferenceLabel } from '../utils/standings';
+import { RulesAndRegulationsSection } from './RulesAndRegulations';
 import { TeamCrest } from './TeamCrest';
 
 interface UserDashboardPageProps {
@@ -107,6 +108,18 @@ export function UserDashboardPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              document
+                .getElementById('user-official-rules')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--color-gold)] transition-colors hover:bg-[var(--color-gold)] hover:text-[#0A0E0C] whitespace-nowrap shrink-0"
+          >
+            <Gavel className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Rules</span>
+          </button>
           {teams.length > 0 && (
             <button
               type="button"
@@ -779,6 +792,14 @@ export function UserDashboardPage({
           </div>
         )}
       </section>
+
+      {/* Official Rules & Regulations visible on every user screen */}
+      <div className="mt-14 pb-8">
+        <RulesAndRegulationsSection
+          id="user-official-rules"
+          eyebrow="Mandatory Tournament Guidelines"
+        />
+      </div>
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2, Edit3, LogOut } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Edit3, Gavel, LogOut } from 'lucide-react';
 import type { RegisteredTeam } from '../types/league';
 import { CountdownTimer } from './CountdownTimer';
+import { RulesAndRegulationsSection } from './RulesAndRegulations';
 import { TeamCrest } from './TeamCrest';
 
 import tunnelImg from '../assets/images/elite_tunnel_walkout_1797617907327.jpg';
@@ -129,6 +130,19 @@ export function RegistrationCompletePage({
 
               <button
                 type="button"
+                onClick={() => {
+                  document
+                    .getElementById('post-reg-rules')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className="inline-flex items-center gap-2 rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] px-4 py-3 text-sm font-semibold text-[var(--color-gold)] transition-colors hover:bg-[var(--color-gold)] hover:text-[#0A0E0C] whitespace-nowrap shrink-0"
+              >
+                <Gavel className="h-4 w-4" aria-hidden="true" />
+                <span>Official Rules</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={onSignOut}
                 className="inline-flex items-center gap-2 px-3 py-3 text-sm font-medium text-white/75 transition-colors hover:text-white whitespace-nowrap shrink-0"
               >
@@ -191,6 +205,14 @@ export function RegistrationCompletePage({
               </dl>
             </div>
           </div>
+        </div>
+
+        {/* Official Tournament Rules & Regulations shown immediately after registration */}
+        <div className="mt-12 sm:mt-16">
+          <RulesAndRegulationsSection
+            id="post-reg-rules"
+            eyebrow="Read Before Kickoff · 12:00 AM"
+          />
         </div>
       </div>
     </section>

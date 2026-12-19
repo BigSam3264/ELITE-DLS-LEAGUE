@@ -5,6 +5,7 @@ import { Footer } from './components/Footer';
 import { Header, type AppView } from './components/Header';
 import { MatchModal } from './components/MatchModal';
 import { RegistrationCompletePage } from './components/RegistrationCompletePage';
+import { RulesModal } from './components/RulesAndRegulations';
 import { SignUpPage } from './components/SignUpPage';
 import { TeamRegistrationPage } from './components/TeamRegistrationPage';
 import { UserDashboardPage } from './components/UserDashboardPage';
@@ -100,6 +101,7 @@ export default function App() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingMatch, setEditingMatch] = useState<Match | null>(null);
   const [uploadTabSignal, setUploadTabSignal] = useState(0);
+  const [showRulesModal, setShowRulesModal] = useState(false);
 
   const matchesRef = useRef<Match[]>([]);
   const roleRef = useRef<AuthSession['role'] | null>(null);
@@ -315,6 +317,8 @@ export default function App() {
       if (existingUserTeam) {
         setUserTeamId(existingUserTeam.id);
         setView(leagueStarted ? 'user' : 'complete');
+        // Show official tournament rules every time a manager logs in
+        setShowRulesModal(true);
       } else {
         setUserTeamId(null);
         setView('register');
@@ -328,6 +332,7 @@ export default function App() {
     setSession(null);
     setUserTeamId(null);
     setEditingTeam(null);
+    setShowRulesModal(false);
     setView('auth');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -370,7 +375,12 @@ export default function App() {
 
     setUserTeamId(team.id);
     setEditingTeam(null);
-    setView(session?.role === 'admin' ? 'admin' : leagueStarted ? 'user' : 'complete');
+    const nextView = session?.role === 'admin' ? 'admin' : leagueStarted ? 'user' : 'complete';
+    setView(nextView);
+    if (session?.role === 'user' && !isEdit) {
+      // Display official rules immediately after team registration (before 12:00 AM too)
+      setShowRulesModal(true);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return { ok: true };
   };
@@ -735,6 +745,13 @@ export default function App() {
       </main>
 
       <Footer />
+
+      {session?.role === 'user' && (view === 'user' || view === 'complete') && (
+        <RulesModal
+          isOpen={showRulesModal}
+          onAcknowledge={() => setShowRulesModal(false)}
+        />
+      )}
 
       {session?.role === 'admin' && (
         <>
