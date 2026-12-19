@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Plus, Target, Trash2, Upload, Users, X } from 'lucide-react';
 import type { GoalEvent, Match, MatchStatus, RegisteredTeam } from '../types/league';
+import { getNextOpenMatchDate } from '../utils/scheduler';
 import { formatMatchDate } from '../utils/standings';
 import { TeamCrest } from './TeamCrest';
 
@@ -99,7 +100,7 @@ export function ResultScorerUploader({
       setAwayScore(0);
       setStatus('final');
       setMinute(90);
-      setDate('2026-12-20');
+      setDate(getNextOpenMatchDate(sortedMatches));
       setKickoff('18:00');
       setVenue(teams[0]?.stadium ?? 'Main Stadium');
       setEvents([]);
@@ -107,7 +108,7 @@ export function ResultScorerUploader({
       setScorerMinute(45);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, selectedMatch?.id]);
+  }, [selectedId, selectedMatch?.id, selectedMatch?.status, selectedMatch?.autoDraw]);
 
   if (teams.length < 2) {
     return (
@@ -192,6 +193,15 @@ export function ResultScorerUploader({
     }
     if (!venue.trim()) {
       setError('Enter a stadium or venue name.');
+      return;
+    }
+    const dateConflict = sortedMatches.find(
+      (m) => m.id !== selectedMatch?.id && m.date === date
+    );
+    if (dateConflict) {
+      setError(
+        `One match per day rule: ${formatMatchDate(date)} already has Matchday ${dateConflict.matchday}. Pick another date.`
+      );
       return;
     }
 

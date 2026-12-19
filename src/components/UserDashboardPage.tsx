@@ -11,7 +11,7 @@ import {
   getCompletedResults,
   getNextFixtures,
 } from '../utils/leagueStats';
-import { formatDeadlineRemaining } from '../utils/scheduler';
+import { formatFixtureWindow, isMatchDropped } from '../utils/scheduler';
 import { computeStandings, formatMatchDate, getGoalDifferenceLabel } from '../utils/standings';
 import { TeamCrest } from './TeamCrest';
 
@@ -20,6 +20,7 @@ interface UserDashboardPageProps {
   teams: RegisteredTeam[];
   matches: Match[];
   appealsByTeam: Record<string, number>;
+  nowMs?: number;
   onSignOut: () => void;
   onViewTeamPass: () => void;
   embeddedPreview?: boolean;
@@ -30,6 +31,7 @@ export function UserDashboardPage({
   teams,
   matches,
   appealsByTeam,
+  nowMs = Date.now(),
   onSignOut,
   onViewTeamPass,
   embeddedPreview = false,
@@ -98,8 +100,9 @@ export function UserDashboardPage({
             Matchday 1 &amp; League Table
           </h2>
           <p className="mt-1.5 text-sm text-[var(--color-ink-muted)]">
-            Signed in as {session.displayName}. One match per day — results not uploaded within
-            24 hours are automatically marked as a 0–0 draw (1 pt each).
+            Signed in as {session.displayName}. One match per day — fixtures without an uploaded
+            result after 24 hours auto-draw (0–0, 1 pt each). Only the admin can appeal (max 3
+            times total before the league ends).
           </p>
         </div>
 
@@ -145,6 +148,110 @@ export function UserDashboardPage({
         </div>
       </div>
 
+      {/* Personal Club History saved under user's unique username */}
+      {(() => {
+        if (embeddedPreview || session.role === 'admin') return null;
+        const myTeam = teams.find((t) => t.ownerUsername === session.usernameKey);
+        if (!myTeam) return null;
+        const myStanding = standings.find((r) => r.team.id === myTeam.id);
+        const myPosition = standings.findIndex((r) => r.team.id === myTeam.id) + 1;
+        const myHistory = matches
+          .filter(
+            (m) =>
+              (m.homeTeamId === myTeam.id || m.awayTeamId === myTeam.id) &&
+              m.status !== 'scheduled'
+          )
+          .sort((a, b) => b.matchday - a.matchday);
+
+        return (
+          <section className="mt-8 rounded-xl border border-[var(--color-pitch)]/35 bg-[var(--color-surface)] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-line)] pb-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <TeamCrest team={myTeam} size="md" />
+                <div className="min-w-0">
+                  <p className="font-mono-num text-[11px] font-semibold text-[var(--color-pitch)]">
+                    @{myTeam.ownerUsername} · My Club History
+                  </p>
+                  <h3 className="font-display truncate text-2xl font-bold leading-none text-white">
+                    {myTeam.teamName}
+                  </h3>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-4 font-mono-num text-xs">
+                <div>
+                  <span className="block text-[10px] text-[var(--color-ink-subtle)]">Rank</span>
+                  <span className="font-bold text-[var(--color-gold)]">
+                    {myPosition > 0 ? `#${myPosition}` : '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-[var(--color-ink-subtle)]">Record</span>
+                  <span className="font-bold text-white">
+                    {myStanding ? `${myStanding.won}W-${myStanding.drawn}D-${myStanding.lost}L` : '0W-0D-0L'}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-[var(--color-ink-subtle)]">Goals</span>
+                  <span className="font-bold text-white">
+                    {myStanding ? `${myStanding.goalsFor}:${myStanding.goalsAgainst}` : '0:0'}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-[var(--color-ink-subtle)]">Appeals</span>
+                  <span className="font-bold text-[var(--color-gold)]">
+                    {appealsByTeam[myTeam.id] ?? 0}/3
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {myHistory.length === 0 ? (
+              <p className="mt-3 text-xs text-[var(--color-ink-muted)]">
+                No completed matches yet for {myTeam.teamName}. Your match history will be saved
+                here under @{myTeam.ownerUsername} automatically.
+              </p>
+            ) : (
+              <div className="mt-3 divide-y divide-[var(--color-line)]">
+                {myHistory.slice(0, 6).map((m) => {
+                  const isHome = m.homeTeamId === myTeam.id;
+                  const opp = teamsById.get(isHome ? m.awayTeamId : m.homeTeamId);
+                  const gf = isHome ? m.homeScore : m.awayScore;
+                  const ga = isHome ? m.awayScore : m.homeScore;
+                  const outcome = gf > ga ? 'W' : gf < ga ? 'L' : 'D';
+                  return (
+                    <div
+                      key={m.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
+                    >
+                      <span className="text-[var(--color-ink-muted)]">
+                        R{m.round} MD{m.matchday} vs{' '}
+                        <strong className="font-semibold text-white">
+                          {opp?.teamName ?? 'Opponent'}
+                        </strong>
+                      </span>
+                      <span className="font-mono-num font-bold text-white">
+                        {gf}–{ga}{' '}
+                        <span
+                          className={
+                            outcome === 'W'
+                              ? 'text-[var(--color-pitch)]'
+                              : outcome === 'L'
+                                ? 'text-[var(--color-live)]'
+                                : 'text-[var(--color-gold)]'
+                          }
+                        >
+                          ({outcome})
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        );
+      })()}
+
       {/* Matchday 1 Highlight */}
       {matchday1 && (
         <section className="mt-8 rounded-xl border border-[var(--color-gold-line)] bg-gradient-to-br from-[#121D19] via-[#0B1210] to-[#1A1508] p-6">
@@ -155,11 +262,11 @@ export function UserDashboardPage({
             <span className="font-mono-num text-[var(--color-ink-muted)]">
               {matchday1.status === 'final'
                 ? matchday1.autoDraw
-                  ? 'Auto-Draw (1 pt each)'
+                  ? 'Auto-Draw (0–0 · 1 pt each)'
                   : 'Full Time'
                 : matchday1.status === 'live'
                   ? `Live · ${matchday1.minute}'`
-                  : formatDeadlineRemaining(matchday1.deadlineAt)}
+                  : formatFixtureWindow(matchday1.releasedAt, matchday1.deadlineAt, nowMs)}
             </span>
           </div>
 
@@ -253,10 +360,16 @@ export function UserDashboardPage({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between border-t border-[var(--color-line)] pt-3 text-xs text-[var(--color-ink-muted)]">
-                    <span>{match.venue}</span>
-                    <span className="font-mono-num">
-                      {formatDeadlineRemaining(match.deadlineAt)}
+                  <div className="flex items-center justify-between gap-2 border-t border-[var(--color-line)] pt-3 text-xs text-[var(--color-ink-muted)]">
+                    <span className="truncate">
+                      {isMatchDropped(match, nowMs) ? 'Today · Active' : 'Upcoming'} · {match.venue}
+                    </span>
+                    <span
+                      className={`font-mono-num shrink-0 ${
+                        isMatchDropped(match, nowMs) ? 'text-[var(--color-gold)]' : ''
+                      }`}
+                    >
+                      {formatFixtureWindow(match.releasedAt, match.deadlineAt, nowMs)}
                     </span>
                   </div>
                 </article>

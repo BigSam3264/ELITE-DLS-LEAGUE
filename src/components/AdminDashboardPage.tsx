@@ -24,14 +24,14 @@ import {
   computeTopScorers,
   getActiveRound,
 } from '../utils/leagueStats';
-import { formatDeadlineRemaining } from '../utils/scheduler';
+import { formatFixtureWindow } from '../utils/scheduler';
 import { computeStandings, formatMatchDate, getGoalDifferenceLabel } from '../utils/standings';
 import { CountdownTimer } from './CountdownTimer';
 import { ResultScorerUploader } from './ResultScorerUploader';
 import { TeamCrest } from './TeamCrest';
 import { UserDashboardPage } from './UserDashboardPage';
 
-const MAX_APPEALS_PER_TEAM = 3;
+const MAX_LEAGUE_APPEALS = 3;
 
 interface AdminDashboardPageProps {
   session: AuthSession;
@@ -44,6 +44,7 @@ interface AdminDashboardPageProps {
   ringerMuted: boolean;
   alertedStagesByMatch: Record<string, 0 | 1 | 2>;
   activeRingerAlerts: Array<{ match: Match; stage: 1 | 2 }>;
+  nowMs: number;
   onToggleRingerMute: () => void;
   onTestRinger: () => void;
   onReleaseNow: () => void;
@@ -59,7 +60,7 @@ interface AdminDashboardPageProps {
     matchId: string,
     reason: string,
     reopenMatch: boolean
-  ) => void;
+  ) => { ok: boolean; error?: string };
   onRemoveRegisteredTeam: (id: string) => void;
   onGoToRegisterTeam: () => void;
   onViewTeamPass: () => void;
@@ -78,6 +79,7 @@ export function AdminDashboardPage({
   ringerMuted,
   alertedStagesByMatch,
   activeRingerAlerts,
+  nowMs,
   onToggleRingerMute,
   onTestRinger,
   onReleaseNow,
@@ -169,10 +171,8 @@ export function AdminDashboardPage({
     )
     .sort((a, b) => a.matchday - b.matchday);
 
-  const usedAppealsForSelected = effectiveAppealTeamId
-    ? appealsByTeam[effectiveAppealTeamId] ?? 0
-    : 0;
-  const appealLimitReached = usedAppealsForSelected >= MAX_APPEALS_PER_TEAM;
+  const totalAppealsUsed = appeals.length;
+  const appealLimitReached = totalAppealsUsed >= MAX_LEAGUE_APPEALS;
 
   const handleAppealSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -184,7 +184,7 @@ export function AdminDashboardPage({
     }
     if (appealLimitReached) {
       setAppealError(
-        'This team has already used the maximum of 3 appeals for the entire league.'
+        'The admin has already used all 3 allowed appeals before the league ends.'
       );
       return;
     }
@@ -196,16 +196,25 @@ export function AdminDashboardPage({
       setAppealError('No match exists yet for this team.');
       return;
     }
-    if (appealReason.trim().length < 5) {
-      setAppealError('Enter a brief reason for the appeal (at least 5 characters).');
+    if (appealReason.trim().length < 10) {
+      setAppealError('Enter a reasonable excuse for the appeal (at least 10 characters).');
       return;
     }
 
-    onSubmitAppeal(effectiveAppealTeamId, chosenMatchId, appealReason.trim(), reopenMatch);
+    const res = onSubmitAppeal(
+      effectiveAppealTeamId,
+      chosenMatchId,
+      appealReason.trim(),
+      reopenMatch
+    );
+    if (!res.ok) {
+      setAppealError(res.error ?? 'Could not submit appeal.');
+      return;
+    }
     setAppealReason('');
     setAppealError('');
     setAppealSuccess(
-      `Appeal recorded (${usedAppealsForSelected + 1} / ${MAX_APPEALS_PER_TEAM} used).`
+      `Admin appeal recorded (${totalAppealsUsed + 1} / ${MAX_LEAGUE_APPEALS} total league appeals used).`
     );
   };
 
@@ -333,6 +342,7 @@ export function AdminDashboardPage({
               teams={teams}
               matches={matches}
               appealsByTeam={appealsByTeam}
+              nowMs={nowMs}
               onSignOut={onSignOut}
               onViewTeamPass={onViewTeamPass}
               embeddedPreview
@@ -665,7 +675,8 @@ export function AdminDashboardPage({
                           {stage === 2
                             ? 'Alert 2 of 2 · Final (1h left)'
                             : 'Alert 1 of 2 (12h left)'}{' '}
-                          · {formatDeadlineRemaining(match.deadlineAt)} · Rang {alertedCount}/2
+                          · {formatFixtureWindow(match.releasedAt, match.deadlineAt, nowMs)} · Rang{' '}
+                          {alertedCount}/2
                         </p>
                       </div>
                       <button
@@ -730,7 +741,10 @@ export function AdminDashboardPage({
                           {team.managerName} · {team.stadium} · {team.formation} · {team.contact}
                         </p>
                         <p className="mt-0.5 font-mono-num text-[11px] text-[var(--color-gold)]">
-                          {team.passNumber}
+                          {team.passNumber} ·{' '}
+                          <span className="text-[var(--color-pitch)]">
+                            @{team.ownerUsername || 'player'}
+                          </span>
                         </p>
                       </div>
                     </div>
@@ -846,7 +860,7 @@ export function AdminDashboardPage({
                             ? 'Auto-Draw (1pt each)'
                             : match.status === 'final'
                               ? 'Result Uploaded'
-                              : `${formatDeadlineRemaining(match.deadlineAt)}${
+                              : `${formatFixtureWindow(match.releasedAt, match.deadlineAt, nowMs)}${
                                   (alertedStagesByMatch[match.id] ?? 0) > 0
                                     ? ` · Alert ${alertedStagesByMatch[match.id]}/2`
                                     : ''
@@ -881,16 +895,20 @@ export function AdminDashboardPage({
             )}
           </section>
 
-          {/* Team Appeals (Max 3 per team) */}
+          {/* Admin-Only Appeals (Max 3 Total Before League Ends) */}
           <section className="mt-14">
             <div className="border-b border-[var(--color-line)] pb-3">
               <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--color-gold)]">
                 <Scale className="h-4 w-4" aria-hidden="true" />
-                <span>Team Appeals</span>
+                <span>Admin-Only Appeal Space</span>
               </div>
               <h2 className="font-display mt-1 text-3xl font-bold tracking-tight text-white">
-                Appeal Space (Max 3 Appeals Per Team)
+                League Appeals ({totalAppealsUsed} / {MAX_LEAGUE_APPEALS} Used)
               </h2>
+              <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">
+                Only the admin can appeal for a team with a reasonable excuse — maximum of 3
+                appeals total before the league ends.
+              </p>
             </div>
 
             <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -921,27 +939,28 @@ export function AdminDashboardPage({
                       </label>
                       <select
                         value={effectiveAppealTeamId}
+                        disabled={appealLimitReached}
                         onChange={(e) => {
                           setAppealTeamId(e.target.value);
                           setAppealMatchId('');
                           setAppealError('');
                           setAppealSuccess('');
                         }}
-                        className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white"
+                        className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white disabled:opacity-50"
                       >
                         {teams.map((t) => {
                           const count = appealsByTeam[t.id] ?? 0;
                           return (
                             <option key={t.id} value={t.id}>
-                              {t.teamName} ({count}/{MAX_APPEALS_PER_TEAM} appeals used)
+                              {t.teamName} ({count} team {count === 1 ? 'appeal' : 'appeals'})
                             </option>
                           );
                         })}
                       </select>
                       <p className="mt-1 font-mono-num text-[11px] text-[var(--color-gold)]">
-                        Remaining appeals:{' '}
-                        {Math.max(0, MAX_APPEALS_PER_TEAM - usedAppealsForSelected)} of{' '}
-                        {MAX_APPEALS_PER_TEAM}
+                        Remaining league appeals:{' '}
+                        {Math.max(0, MAX_LEAGUE_APPEALS - totalAppealsUsed)} of{' '}
+                        {MAX_LEAGUE_APPEALS}
                       </p>
                     </div>
 
@@ -951,8 +970,9 @@ export function AdminDashboardPage({
                       </label>
                       <select
                         value={appealMatchId || teamMatches[0]?.id || ''}
+                        disabled={appealLimitReached}
                         onChange={(e) => setAppealMatchId(e.target.value)}
-                        className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white"
+                        className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white disabled:opacity-50"
                       >
                         {teamMatches.length === 0 && (
                           <option value="">No matches yet</option>
@@ -972,15 +992,16 @@ export function AdminDashboardPage({
 
                     <div>
                       <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
-                        Appeal Reason
+                        Reasonable Excuse (min 10 characters)
                       </label>
                       <textarea
                         rows={3}
                         maxLength={220}
+                        disabled={appealLimitReached}
                         value={appealReason}
                         onChange={(e) => setAppealReason(e.target.value)}
-                        placeholder="Describe why this team is appealing the match result or auto-draw..."
-                        className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-gold)] focus:outline-none"
+                        placeholder="State the reasonable excuse for appealing this match or auto-draw..."
+                        className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-gold)] focus:outline-none disabled:opacity-50"
                       />
                     </div>
 
@@ -988,6 +1009,7 @@ export function AdminDashboardPage({
                       <input
                         type="checkbox"
                         checked={reopenMatch}
+                        disabled={appealLimitReached}
                         onChange={(e) => setReopenMatch(e.target.checked)}
                         className="accent-[#F5B942]"
                       />
@@ -1000,8 +1022,8 @@ export function AdminDashboardPage({
                       className="w-full rounded-md bg-[var(--color-gold)] px-4 py-2.5 text-xs font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {appealLimitReached
-                        ? 'Appeal Limit Reached (3 / 3)'
-                        : 'Submit Team Appeal'}
+                        ? `League Appeal Limit Reached (${MAX_LEAGUE_APPEALS} / ${MAX_LEAGUE_APPEALS})`
+                        : `Submit Admin Appeal (${totalAppealsUsed + 1} of ${MAX_LEAGUE_APPEALS})`}
                     </button>
                   </div>
                 )}
@@ -1026,7 +1048,7 @@ export function AdminDashboardPage({
                             <span className="font-semibold text-white">
                               {team?.teamName ?? ap.teamId}{' '}
                               <span className="font-mono-num text-[var(--color-gold)]">
-                                · Appeal {ap.appealNumber}/3
+                                · League Appeal {ap.appealNumber}/{MAX_LEAGUE_APPEALS}
                               </span>
                             </span>
                             <span className="font-mono-num text-[var(--color-ink-subtle)]">
@@ -1117,7 +1139,7 @@ export function AdminDashboardPage({
                             {row.points}
                           </td>
                           <td className="py-3 pl-2 pr-5 text-right font-mono-num text-xs text-[var(--color-gold)]">
-                            {row.appealsUsed}/{MAX_APPEALS_PER_TEAM}
+                            {row.appealsUsed}
                           </td>
                         </tr>
                       ))}

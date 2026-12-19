@@ -7,6 +7,7 @@ export type UserRole = 'admin' | 'user';
 export interface RegisteredTeam {
   id: string;
   passNumber: string;
+  ownerUsername: string;
   logoId: string;
   logoShape?: 'shield' | 'circle' | 'diamond' | 'badge';
   teamName: string;
@@ -64,9 +65,11 @@ export interface AppealRecord {
 
 export interface AuthSession {
   username: string;
+  usernameKey: string;
   displayName: string;
   email: string;
   role: UserRole;
+  authMethod?: 'password' | 'google' | 'admin-key';
   signedInAt: string;
 }
 

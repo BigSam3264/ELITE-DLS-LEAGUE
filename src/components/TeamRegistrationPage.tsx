@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Lock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Loader2, Lock } from 'lucide-react';
 import {
   CLUB_COUNTRIES,
   CLUB_LOGOS,
@@ -15,13 +15,18 @@ const FORMATIONS = ['4-3-3', '4-2-3-1', '4-4-2', '3-5-2', '5-3-2'];
 interface TeamRegistrationPageProps {
   editingTeam: RegisteredTeam | null;
   existingTeams: RegisteredTeam[];
+  ownerUsername: string;
   onBack: () => void;
-  onComplete: (team: RegisteredTeam, isEdit: boolean) => void;
+  onComplete: (
+    team: RegisteredTeam,
+    isEdit: boolean
+  ) => Promise<{ ok: boolean; error?: string }> | { ok: boolean; error?: string };
 }
 
 export function TeamRegistrationPage({
   editingTeam,
   existingTeams,
+  ownerUsername,
   onBack,
   onComplete,
 }: TeamRegistrationPageProps) {
@@ -52,6 +57,7 @@ export function TeamRegistrationPage({
   const [stadium, setStadium] = useState(editingTeam?.stadium ?? '');
   const [formation, setFormation] = useState(editingTeam?.formation ?? '4-3-3');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -85,7 +91,7 @@ export function TeamRegistrationPage({
     setError('');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!selectedClub || takenLogoIds.has(selectedClub.id)) {
@@ -117,6 +123,7 @@ export function TeamRegistrationPage({
     const registration: RegisteredTeam = {
       id: editingTeam?.id ?? `reg-${Date.now()}`,
       passNumber: passNum,
+      ownerUsername: editingTeam?.ownerUsername || ownerUsername || 'league_admin',
       logoId: selectedClub.id,
       logoShape: selectedClub.shape,
       teamName: teamName.trim(),
@@ -134,7 +141,17 @@ export function TeamRegistrationPage({
       registeredAt: editingTeam?.registeredAt ?? new Date().toISOString(),
     };
 
-    onComplete(registration, Boolean(editingTeam));
+    setSaving(true);
+    try {
+      const result = await onComplete(registration, Boolean(editingTeam));
+      if (result && !result.ok) {
+        setError(result.error ?? 'Could not save your team registration. Please try again.');
+      }
+    } catch {
+      setError('Could not reach the league database. Please check your connection and try again.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -460,14 +477,23 @@ export function TeamRegistrationPage({
             </p>
             <button
               type="submit"
-              disabled={availableCount === 0 && !editingTeam}
+              disabled={saving || (availableCount === 0 && !editingTeam)}
               className="group inline-flex items-center gap-2 rounded-md bg-[var(--color-gold)] px-6 py-3 text-sm font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)] disabled:opacity-40 whitespace-nowrap shrink-0"
             >
-              <span>{editingTeam ? 'Save Team Changes' : 'Complete Registration'}</span>
-              <ArrowRight
-                className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
+              {saving ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <span>Saving to League...</span>
+                </>
+              ) : (
+                <>
+                  <span>{editingTeam ? 'Save Team Changes' : 'Complete Registration'}</span>
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                    aria-hidden="true"
+                  />
+                </>
+              )}
             </button>
           </div>
         </form>

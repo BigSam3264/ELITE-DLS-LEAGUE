@@ -4,7 +4,7 @@ import type { RegisteredTeam } from '../types/league';
 import { CountdownTimer } from './CountdownTimer';
 import { TeamCrest } from './TeamCrest';
 
-const TUNNEL_IMG = '/src/assets/images/elite_tunnel_walkout_1797617907327.jpg';
+import tunnelImg from '../assets/images/elite_tunnel_walkout_1797617907327.jpg';
 
 interface RegistrationCompletePageProps {
   team: RegisteredTeam;
@@ -37,7 +37,7 @@ export function RegistrationCompletePage({
     <section className="landscape-compact-section relative flex min-h-[calc(100dvh-3.5rem)] sm:min-h-[calc(100dvh-4rem)] flex-col justify-center overflow-hidden bg-[#060A09]">
       {!imgFailed ? (
         <img
-          src={TUNNEL_IMG}
+          src={tunnelImg}
           alt="Stadium players tunnel opening out to a floodlit emerald pitch"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
@@ -177,6 +177,12 @@ export function RegistrationCompletePage({
                 <div>
                   <dt className="text-[var(--color-ink-subtle)]">Registered</dt>
                   <dd className="mt-0.5 font-mono-num text-white">{registeredLabel}</dd>
+                </div>
+                <div className="col-span-2 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+                  <dt className="text-[var(--color-ink-subtle)]">Saved Account</dt>
+                  <dd className="font-mono-num font-semibold text-[var(--color-pitch)] truncate">
+                    @{team.ownerUsername || 'player'}
+                  </dd>
                 </div>
                 <div className="col-span-2">
                   <dt className="text-[var(--color-ink-subtle)]">Contact</dt>

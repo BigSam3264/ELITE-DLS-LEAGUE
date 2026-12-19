@@ -2,10 +2,14 @@ import { useEffect, useState } from 'react';
 import { Plus, Target, Trash2, Upload, X } from 'lucide-react';
 import type { GoalEvent, Match, MatchStatus, RegisteredTeam } from '../types/league';
 
+import { getNextOpenMatchDate } from '../utils/scheduler';
+import { formatMatchDate } from '../utils/standings';
+
 interface MatchModalProps {
   isOpen: boolean;
   match: Match | null;
   teams: RegisteredTeam[];
+  existingMatches: Match[];
   onClose: () => void;
   onSave: (match: Match, isNew: boolean) => void;
   onDelete: (matchId: string) => void;
@@ -15,6 +19,7 @@ export function MatchModal({
   isOpen,
   match,
   teams,
+  existingMatches,
   onClose,
   onSave,
   onDelete,
@@ -62,22 +67,26 @@ export function MatchModal({
       setScorerTeamId(match.homeTeamId);
       setScorerMinute(match.status === 'live' ? match.minute : 45);
     } else {
+      const nextMd =
+        existingMatches.length > 0
+          ? Math.max(...existingMatches.map((m) => m.matchday)) + 1
+          : 1;
       setRound(1);
-      setMatchday(1);
+      setMatchday(nextMd);
       setHomeTeamId(teams[0]?.id ?? '');
       setAwayTeamId(teams[1]?.id ?? '');
       setHomeScore(0);
       setAwayScore(0);
       setStatus('final');
       setMinute(90);
-      setDate('2026-12-20');
+      setDate(getNextOpenMatchDate(existingMatches));
       setKickoff('18:00');
       setVenue(teams[0]?.stadium ?? 'Main Stadium');
       setEvents([]);
       setScorerTeamId(teams[0]?.id ?? '');
       setScorerMinute(45);
     }
-  }, [isOpen, match, teams]);
+  }, [isOpen, match, teams, existingMatches]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -145,6 +154,13 @@ export function MatchModal({
     }
     if (!venue.trim()) {
       setError('Enter a stadium or venue name.');
+      return;
+    }
+    const dateConflict = existingMatches.find((m) => m.id !== match?.id && m.date === date);
+    if (dateConflict) {
+      setError(
+        `One match per day rule: ${formatMatchDate(date)} already has Matchday ${dateConflict.matchday}. Pick another date.`
+      );
       return;
     }
 

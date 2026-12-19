@@ -1,0 +1,540 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  writeBatch,
+} from 'firebase/firestore';
+import { signInWithPopup, signOut as firebaseSignOut } from 'firebase/auth';
+import {
+  ADMIN_EMAIL,
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+} from '../firebase';
+import type { AppealRecord, AuthSession, Match, RegisteredTeam } from '../types/league';
+import {
+  generateSaltHex,
+  hashPasswordPBKDF2,
+  isValidUsernameKey,
+  normalizeUsername,
+  PASSWORD_ALGO,
+  verifyPasswordPBKDF2,
+} from '../utils/cryptoAuth';
+
+const ACCOUNTS_COL = 'accounts';
+const TEAMS_COL = 'teams';
+const LOGO_CLAIMS_COL = 'logoClaims';
+const MATCHES_COL = 'matches';
+const APPEALS_COL = 'appeals';
+const SETTINGS_COL = 'settings';
+const LEAGUE_SETTINGS_ID = 'league';
+
+export interface AccountAuthResult {
+  ok: boolean;
+  session?: AuthSession;
+  error?: string;
+}
+
+function cleanTeamPayload(team: RegisteredTeam): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    id: team.id,
+    passNumber: team.passNumber.slice(0, 40),
+    ownerUsername: team.ownerUsername,
+    logoId: team.logoId.slice(0, 60),
+    teamName: team.teamName.trim().slice(0, 40),
+    shortName: (team.shortName || team.teamName).trim().slice(0, 20),
+    code: team.code.trim().toUpperCase().slice(0, 5),
+    managerName: team.managerName.trim().slice(0, 40),
+    contact: team.contact.trim().slice(0, 60),
+    captain: (team.captain || team.managerName).trim().slice(0, 40),
+    stadium: team.stadium.trim().slice(0, 45),
+    formation: team.formation.trim().slice(0, 12),
+    primaryColor: team.primaryColor.slice(0, 16),
+    secondaryColor: team.secondaryColor.slice(0, 16),
+    crestPattern: team.crestPattern,
+    registeredAt: team.registeredAt.slice(0, 40),
+  };
+  if (team.logoShape) payload.logoShape = team.logoShape;
+  if (team.accentColor) payload.accentColor = team.accentColor.slice(0, 16);
+  return payload;
+}
+
+function cleanMatchPayload(match: Match): Record<string, unknown> {
+  const cleanEvents = (match.events ?? []).slice(0, 60).map((ev) => {
+    const out: Record<string, unknown> = {
+      id: ev.id,
+      teamId: ev.teamId,
+      player: ev.player.trim().slice(0, 40),
+      minute: Math.max(1, Math.min(130, Math.round(Number(ev.minute) || 1))),
+    };
+    if (ev.assist && ev.assist.trim()) {
+      out.assist = ev.assist.trim().slice(0, 40);
+    }
+    return out;
+  });
+
+  return {
+    id: match.id,
+    round: match.round === 2 ? 2 : 1,
+    matchday: Math.max(1, Math.min(99, Math.round(Number(match.matchday) || 1))),
+    homeTeamId: match.homeTeamId,
+    awayTeamId: match.awayTeamId,
+    homeScore: Math.max(0, Math.min(50, Math.round(Number(match.homeScore) || 0))),
+    awayScore: Math.max(0, Math.min(50, Math.round(Number(match.awayScore) || 0))),
+    status: match.status,
+    minute: Math.max(0, Math.min(130, Math.round(Number(match.minute) || 0))),
+    date: match.date.slice(0, 16),
+    kickoff: match.kickoff.slice(0, 10),
+    venue: match.venue.trim().slice(0, 60) || 'Main Stadium',
+    releasedAt: match.releasedAt.slice(0, 40),
+    deadlineAt: match.deadlineAt.slice(0, 40),
+    autoDraw: Boolean(match.autoDraw),
+    resultUploadedByAdmin: Boolean(match.resultUploadedByAdmin),
+    events: cleanEvents,
+  };
+}
+
+export async function signUpWithUsername(
+  rawUsername: string,
+  password: string,
+  displayNameInput: string
+): Promise<AccountAuthResult> {
+  const usernameKey = normalizeUsername(rawUsername);
+  if (!isValidUsernameKey(usernameKey)) {
+    return {
+      ok: false,
+      error:
+        'Username must be 3–24 characters using only letters, numbers, underscores, or hyphens.',
+    };
+  }
+  if (usernameKey === 'league_admin') {
+    return {
+      ok: false,
+      error: 'That username is reserved. Please pick another username.',
+    };
+  }
+  if (password.length < 6) {
+    return {
+      ok: false,
+      error: 'Password must be at least 6 characters long.',
+    };
+  }
+
+  const displayName = (displayNameInput.trim() || rawUsername.trim()).slice(0, 45);
+  const saltHex = generateSaltHex();
+  const passwordHash = await hashPasswordPBKDF2(password, saltHex);
+  const accountRef = doc(db, ACCOUNTS_COL, usernameKey);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const existing = await tx.get(accountRef);
+      if (existing.exists()) {
+        throw new Error('USERNAME_TAKEN');
+      }
+      tx.set(accountRef, {
+        usernameKey,
+        displayName,
+        passwordHash,
+        passwordSalt: saltHex,
+        passwordAlgo: PASSWORD_ALGO,
+        role: 'user',
+        createdAt: serverTimestamp(),
+        lastLoginAt: serverTimestamp(),
+      });
+    });
+
+    return {
+      ok: true,
+      session: {
+        username: rawUsername.trim(),
+        usernameKey,
+        displayName,
+        email: '',
+        role: 'user',
+        authMethod: 'password',
+        signedInAt: new Date().toISOString(),
+      },
+    };
+  } catch (err) {
+    if (err instanceof Error && err.message === 'USERNAME_TAKEN') {
+      return {
+        ok: false,
+        error: `Username "@${usernameKey}" is already taken. Choose a different username or switch to Log In.`,
+      };
+    }
+    handleFirestoreError(err, OperationType.CREATE, `${ACCOUNTS_COL}/${usernameKey}`);
+  }
+}
+
+export async function logInWithUsername(
+  rawUsername: string,
+  password: string
+): Promise<AccountAuthResult> {
+  const usernameKey = normalizeUsername(rawUsername);
+  if (!isValidUsernameKey(usernameKey)) {
+    return {
+      ok: false,
+      error: 'Enter a valid username (3–24 letters, numbers, underscores, or hyphens).',
+    };
+  }
+  if (!password) {
+    return { ok: false, error: 'Enter your password to log in.' };
+  }
+
+  const accountRef = doc(db, ACCOUNTS_COL, usernameKey);
+  try {
+    const snap = await getDoc(accountRef);
+    if (!snap.exists()) {
+      return {
+        ok: false,
+        error: `No account found for "@${usernameKey}". Switch to Sign Up to register.`,
+      };
+    }
+
+    const data = snap.data() as {
+      usernameKey: string;
+      displayName: string;
+      passwordHash: string;
+      passwordSalt: string;
+    };
+
+    const match = await verifyPasswordPBKDF2(password, data.passwordSalt, data.passwordHash);
+    if (!match) {
+      return {
+        ok: false,
+        error: 'Incorrect password for that username. Please try again.',
+      };
+    }
+
+    // Best-effort update lastLoginAt
+    void updateDoc(accountRef, { lastLoginAt: serverTimestamp() }).catch(() => {});
+
+    return {
+      ok: true,
+      session: {
+        username: data.usernameKey,
+        usernameKey: data.usernameKey,
+        displayName: data.displayName || data.usernameKey,
+        email: '',
+        role: 'user',
+        authMethod: 'password',
+        signedInAt: new Date().toISOString(),
+      },
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, `${ACCOUNTS_COL}/${usernameKey}`);
+  }
+}
+
+export async function signInAdminWithGoogle(): Promise<AccountAuthResult> {
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    const user = result.user;
+    const email = (user.email ?? '').toLowerCase();
+    const isAdmin = email === ADMIN_EMAIL && user.emailVerified;
+
+    if (!isAdmin) {
+      await firebaseSignOut(auth);
+      return {
+        ok: false,
+        error: `Google Admin access is restricted to the league administrator account. Please sign up or log in with your username & password instead.`,
+      };
+    }
+
+    return {
+      ok: true,
+      session: {
+        username: 'League Admin',
+        usernameKey: 'league_admin',
+        displayName: user.displayName || 'League Administrator',
+        email,
+        role: 'admin',
+        authMethod: 'google',
+        signedInAt: new Date().toISOString(),
+      },
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Google Sign-In failed.';
+    if (message.includes('popup-closed-by-user')) {
+      return { ok: false, error: 'Sign-in popup was closed before completing.' };
+    }
+    return { ok: false, error: 'Could not complete Google Sign-In. Please try again.' };
+  }
+}
+
+export async function signOutFirebaseIfActive(): Promise<void> {
+  if (auth.currentUser) {
+    await firebaseSignOut(auth).catch(() => {});
+  }
+}
+
+export async function saveTeamWithLogoLock(
+  team: RegisteredTeam,
+  previousLogoId?: string | null
+): Promise<{ ok: boolean; error?: string }> {
+  const teamRef = doc(db, TEAMS_COL, team.id);
+  const newClaimRef = doc(db, LOGO_CLAIMS_COL, team.logoId);
+  const oldClaimRef =
+    previousLogoId && previousLogoId !== team.logoId
+      ? doc(db, LOGO_CLAIMS_COL, previousLogoId)
+      : null;
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const claimSnap = await tx.get(newClaimRef);
+      if (claimSnap.exists()) {
+        const claimData = claimSnap.data() as { teamId?: string };
+        if (claimData.teamId !== team.id) {
+          throw new Error('LOGO_TAKEN');
+        }
+      }
+
+      if (oldClaimRef) {
+        tx.delete(oldClaimRef);
+      }
+
+      if (!claimSnap.exists()) {
+        tx.set(newClaimRef, {
+          logoId: team.logoId,
+          teamId: team.id,
+          ownerUsername: team.ownerUsername,
+          claimedAt: serverTimestamp(),
+        });
+      }
+
+      tx.set(teamRef, cleanTeamPayload(team));
+    });
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof Error && err.message === 'LOGO_TAKEN') {
+      return {
+        ok: false,
+        error: 'That club logo was just claimed by another player. Please choose a different logo.',
+      };
+    }
+    handleFirestoreError(err, OperationType.WRITE, `${TEAMS_COL}/${team.id}`);
+  }
+}
+
+export async function removeTeamAndReleaseLogo(
+  team: RegisteredTeam,
+  appealsToDelete: AppealRecord[]
+): Promise<void> {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, TEAMS_COL, team.id));
+  if (team.logoId) {
+    batch.delete(doc(db, LOGO_CLAIMS_COL, team.logoId));
+  }
+  for (const ap of appealsToDelete) {
+    batch.delete(doc(db, APPEALS_COL, ap.id));
+  }
+  try {
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `${TEAMS_COL}/${team.id}`);
+  }
+}
+
+async function commitOperationsInChunks(
+  ops: Array<(batch: ReturnType<typeof writeBatch>) => void>,
+  path: string
+): Promise<void> {
+  const CHUNK_SIZE = 400;
+  try {
+    for (let i = 0; i < ops.length; i += CHUNK_SIZE) {
+      const batch = writeBatch(db);
+      const slice = ops.slice(i, i + CHUNK_SIZE);
+      for (const apply of slice) {
+        apply(batch);
+      }
+      await batch.commit();
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function replaceScheduleMatches(
+  existingMatchIds: string[],
+  nextMatches: Match[]
+): Promise<void> {
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  const nextIds = new Set(nextMatches.map((m) => m.id));
+  for (const oldId of existingMatchIds) {
+    if (!nextIds.has(oldId)) {
+      ops.push((batch) => batch.delete(doc(db, MATCHES_COL, oldId)));
+    }
+  }
+  for (const match of nextMatches) {
+    ops.push((batch) => batch.set(doc(db, MATCHES_COL, match.id), cleanMatchPayload(match)));
+  }
+  if (ops.length === 0) return;
+  await commitOperationsInChunks(ops, MATCHES_COL);
+}
+
+export async function saveMatchDoc(match: Match): Promise<void> {
+  const ref = doc(db, MATCHES_COL, match.id);
+  try {
+    await setDoc(ref, cleanMatchPayload(match));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `${MATCHES_COL}/${match.id}`);
+  }
+}
+
+export async function deleteMatchDoc(matchId: string): Promise<void> {
+  const ref = doc(db, MATCHES_COL, matchId);
+  try {
+    await deleteDoc(ref);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `${MATCHES_COL}/${matchId}`);
+  }
+}
+
+export async function saveAppealDoc(appeal: AppealRecord): Promise<void> {
+  const ref = doc(db, APPEALS_COL, appeal.id);
+  try {
+    await setDoc(ref, {
+      id: appeal.id,
+      teamId: appeal.teamId,
+      matchId: appeal.matchId,
+      reason: appeal.reason.trim().slice(0, 240),
+      appealNumber: Math.max(1, Math.min(3, Math.round(appeal.appealNumber))),
+      reopenedMatch: Boolean(appeal.reopenedMatch),
+      createdAtIso: appeal.createdAt.slice(0, 40),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `${APPEALS_COL}/${appeal.id}`);
+  }
+}
+
+export async function setLeagueReleasedDoc(releasedManually: boolean): Promise<void> {
+  const ref = doc(db, SETTINGS_COL, LEAGUE_SETTINGS_ID);
+  try {
+    await setDoc(ref, {
+      releasedManually: Boolean(releasedManually),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `${SETTINGS_COL}/${LEAGUE_SETTINGS_ID}`);
+  }
+}
+
+export async function clearAllLeagueDataDocs(
+  teams: RegisteredTeam[],
+  matches: Match[],
+  appeals: AppealRecord[]
+): Promise<void> {
+  const ops: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  for (const t of teams) {
+    ops.push((batch) => batch.delete(doc(db, TEAMS_COL, t.id)));
+    if (t.logoId) {
+      ops.push((batch) => batch.delete(doc(db, LOGO_CLAIMS_COL, t.logoId)));
+    }
+  }
+  for (const m of matches) {
+    ops.push((batch) => batch.delete(doc(db, MATCHES_COL, m.id)));
+  }
+  for (const a of appeals) {
+    ops.push((batch) => batch.delete(doc(db, APPEALS_COL, a.id)));
+  }
+  ops.push((batch) =>
+    batch.set(doc(db, SETTINGS_COL, LEAGUE_SETTINGS_ID), {
+      releasedManually: false,
+      updatedAt: serverTimestamp(),
+    })
+  );
+  await commitOperationsInChunks(ops, 'league-reset');
+}
+
+export interface LeagueSubscriptionCallbacks {
+  onTeams: (teams: RegisteredTeam[]) => void;
+  onMatches: (matches: Match[]) => void;
+  onAppeals: (appeals: AppealRecord[]) => void;
+  onReleased: (released: boolean) => void;
+  onSyncError?: (message: string) => void;
+}
+
+export function subscribeLeagueData(callbacks: LeagueSubscriptionCallbacks): () => void {
+  const reportSnapshotError = (label: string, err: unknown) => {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error(`Firestore sync error (${label}):`, message);
+    callbacks.onSyncError?.(
+      'Live league sync had a brief connection issue. Changes will retry automatically.'
+    );
+  };
+
+  const unsubTeams = onSnapshot(
+    query(collection(db, TEAMS_COL), limit(100)),
+    (snap) => {
+      const rows = snap.docs
+        .map((d) => d.data() as RegisteredTeam)
+        .sort((a, b) => a.registeredAt.localeCompare(b.registeredAt));
+      callbacks.onTeams(rows);
+    },
+    (err) => reportSnapshotError(TEAMS_COL, err)
+  );
+
+  const unsubMatches = onSnapshot(
+    query(collection(db, MATCHES_COL), limit(600)),
+    (snap) => {
+      const rows = snap.docs
+        .map((d) => d.data() as Match)
+        .sort((a, b) => a.matchday - b.matchday);
+      callbacks.onMatches(rows);
+    },
+    (err) => reportSnapshotError(MATCHES_COL, err)
+  );
+
+  const unsubAppeals = onSnapshot(
+    query(collection(db, APPEALS_COL), limit(100)),
+    (snap) => {
+      const rows = snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            id: String(data.id ?? d.id),
+            teamId: String(data.teamId ?? ''),
+            matchId: String(data.matchId ?? ''),
+            reason: String(data.reason ?? ''),
+            appealNumber: Number(data.appealNumber ?? 1),
+            reopenedMatch: Boolean(data.reopenedMatch),
+            createdAt: String(data.createdAtIso ?? new Date().toISOString()),
+          } as AppealRecord;
+        })
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      callbacks.onAppeals(rows);
+    },
+    (err) => reportSnapshotError(APPEALS_COL, err)
+  );
+
+  const unsubSettings = onSnapshot(
+    doc(db, SETTINGS_COL, LEAGUE_SETTINGS_ID),
+    (snap) => {
+      if (snap.exists()) {
+        const data = snap.data() as { releasedManually?: boolean };
+        callbacks.onReleased(Boolean(data.releasedManually));
+      } else {
+        callbacks.onReleased(false);
+      }
+    },
+    (err) => reportSnapshotError(`${SETTINGS_COL}/${LEAGUE_SETTINGS_ID}`, err)
+  );
+
+  return () => {
+    unsubTeams();
+    unsubMatches();
+    unsubAppeals();
+    unsubSettings();
+  };
+}

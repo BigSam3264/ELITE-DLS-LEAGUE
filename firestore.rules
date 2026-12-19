@@ -1,0 +1,335 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUsername(username) {
+      return username is string
+        && username.size() >= 3
+        && username.size() <= 24
+        && username.matches('^[a-z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'popoolasamueldamilola@gmail.com'
+          && request.auth.token.email_verified == true)
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidAccount(data) {
+      return data.keys().hasAll([
+          'usernameKey',
+          'displayName',
+          'passwordHash',
+          'passwordSalt',
+          'passwordAlgo',
+          'role',
+          'createdAt',
+          'lastLoginAt'
+        ])
+        && data.keys().hasOnly([
+          'usernameKey',
+          'displayName',
+          'passwordHash',
+          'passwordSalt',
+          'passwordAlgo',
+          'role',
+          'createdAt',
+          'lastLoginAt'
+        ])
+        && isValidUsername(data.usernameKey)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 45
+        && data.passwordHash is string && data.passwordHash.size() == 64 && data.passwordHash.matches('^[a-f0-9]{64}$')
+        && data.passwordSalt is string && data.passwordSalt.size() == 32 && data.passwordSalt.matches('^[a-f0-9]{32}$')
+        && data.passwordAlgo == 'PBKDF2-SHA256-100k'
+        && data.role == 'user'
+        && data.createdAt is timestamp
+        && data.lastLoginAt is timestamp;
+    }
+
+    function isValidTeam(data) {
+      return data.keys().hasAll([
+          'id',
+          'passNumber',
+          'ownerUsername',
+          'logoId',
+          'teamName',
+          'shortName',
+          'code',
+          'managerName',
+          'contact',
+          'captain',
+          'stadium',
+          'formation',
+          'primaryColor',
+          'secondaryColor',
+          'crestPattern',
+          'registeredAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'passNumber',
+          'ownerUsername',
+          'logoId',
+          'logoShape',
+          'teamName',
+          'shortName',
+          'code',
+          'managerName',
+          'contact',
+          'captain',
+          'stadium',
+          'formation',
+          'primaryColor',
+          'secondaryColor',
+          'accentColor',
+          'crestPattern',
+          'registeredAt'
+        ])
+        && isValidId(data.id)
+        && data.passNumber is string && data.passNumber.size() >= 4 && data.passNumber.size() <= 40
+        && isValidUsername(data.ownerUsername)
+        && isValidId(data.logoId) && data.logoId.size() <= 60
+        && (!('logoShape' in data) || data.logoShape in ['shield', 'circle', 'diamond', 'badge'])
+        && data.teamName is string && data.teamName.size() >= 2 && data.teamName.size() <= 40
+        && data.shortName is string && data.shortName.size() >= 1 && data.shortName.size() <= 20
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 5
+        && data.managerName is string && data.managerName.size() >= 2 && data.managerName.size() <= 40
+        && data.contact is string && data.contact.size() >= 3 && data.contact.size() <= 60
+        && data.captain is string && data.captain.size() >= 1 && data.captain.size() <= 40
+        && data.stadium is string && data.stadium.size() >= 2 && data.stadium.size() <= 45
+        && data.formation is string && data.formation.size() >= 3 && data.formation.size() <= 12
+        && data.primaryColor is string && data.primaryColor.size() >= 4 && data.primaryColor.size() <= 16
+        && data.secondaryColor is string && data.secondaryColor.size() >= 4 && data.secondaryColor.size() <= 16
+        && (!('accentColor' in data) || (data.accentColor is string && data.accentColor.size() >= 4 && data.accentColor.size() <= 16))
+        && data.crestPattern in ['stripe', 'diagonal', 'chevron', 'halves', 'diamond']
+        && data.registeredAt is string && data.registeredAt.size() >= 10 && data.registeredAt.size() <= 40;
+    }
+
+    function isValidLogoClaim(data) {
+      return data.keys().hasAll(['logoId', 'teamId', 'ownerUsername', 'claimedAt'])
+        && data.keys().hasOnly(['logoId', 'teamId', 'ownerUsername', 'claimedAt'])
+        && isValidId(data.logoId) && data.logoId.size() <= 60
+        && isValidId(data.teamId)
+        && isValidUsername(data.ownerUsername)
+        && data.claimedAt is timestamp;
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasAll([
+          'id',
+          'round',
+          'matchday',
+          'homeTeamId',
+          'awayTeamId',
+          'homeScore',
+          'awayScore',
+          'status',
+          'minute',
+          'date',
+          'kickoff',
+          'venue',
+          'releasedAt',
+          'deadlineAt',
+          'events'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'round',
+          'matchday',
+          'homeTeamId',
+          'awayTeamId',
+          'homeScore',
+          'awayScore',
+          'status',
+          'minute',
+          'date',
+          'kickoff',
+          'venue',
+          'releasedAt',
+          'deadlineAt',
+          'autoDraw',
+          'resultUploadedByAdmin',
+          'events'
+        ])
+        && isValidId(data.id)
+        && data.round is int && (data.round == 1 || data.round == 2)
+        && data.matchday is int && data.matchday >= 1 && data.matchday <= 99
+        && isValidId(data.homeTeamId)
+        && isValidId(data.awayTeamId)
+        && data.homeTeamId != data.awayTeamId
+        && data.homeScore is int && data.homeScore >= 0 && data.homeScore <= 50
+        && data.awayScore is int && data.awayScore >= 0 && data.awayScore <= 50
+        && data.status in ['scheduled', 'live', 'final']
+        && data.minute is int && data.minute >= 0 && data.minute <= 130
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 16
+        && data.kickoff is string && data.kickoff.size() >= 4 && data.kickoff.size() <= 10
+        && data.venue is string && data.venue.size() >= 1 && data.venue.size() <= 60
+        && data.releasedAt is string && data.releasedAt.size() >= 10 && data.releasedAt.size() <= 40
+        && data.deadlineAt is string && data.deadlineAt.size() >= 10 && data.deadlineAt.size() <= 40
+        && (!('autoDraw' in data) || data.autoDraw is bool)
+        && (!('resultUploadedByAdmin' in data) || data.resultUploadedByAdmin is bool)
+        && data.events is list && data.events.size() <= 60
+        && (data.events.size() == 0 || data.events[0] is map);
+    }
+
+    function isValidAppeal(data) {
+      return data.keys().hasAll([
+          'id',
+          'teamId',
+          'matchId',
+          'reason',
+          'appealNumber',
+          'reopenedMatch',
+          'createdAtIso',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'teamId',
+          'matchId',
+          'reason',
+          'appealNumber',
+          'reopenedMatch',
+          'createdAtIso',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.teamId)
+        && isValidId(data.matchId)
+        && data.reason is string && data.reason.size() >= 10 && data.reason.size() <= 240
+        && data.appealNumber is int && data.appealNumber >= 1 && data.appealNumber <= 3
+        && data.reopenedMatch is bool
+        && data.createdAtIso is string && data.createdAtIso.size() >= 10 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLeagueSettings(data) {
+      return data.keys().hasAll(['releasedManually', 'updatedAt'])
+        && data.keys().hasOnly(['releasedManually', 'updatedAt'])
+        && data.releasedManually is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // Unique accounts: lookup by exact usernameKey only (no listing/scraping)
+    match /accounts/{usernameKey} {
+      allow get: if isValidUsername(usernameKey);
+      allow list: if isAdmin();
+      allow create: if isValidUsername(usernameKey)
+        && isValidAccount(incoming())
+        && incoming().usernameKey == usernameKey
+        && incoming().createdAt == request.time
+        && incoming().lastLoginAt == request.time;
+      allow update: if isValidUsername(usernameKey)
+        && isValidAccount(incoming())
+        && (
+          isAdmin()
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastLoginAt', 'displayName'])
+            && incoming().usernameKey == existing().usernameKey
+            && incoming().passwordHash == existing().passwordHash
+            && incoming().passwordSalt == existing().passwordSalt
+            && incoming().passwordAlgo == existing().passwordAlgo
+            && incoming().role == existing().role
+            && incoming().createdAt == existing().createdAt
+            && incoming().lastLoginAt == request.time
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Registered clubs synced live to Admin Console & all players
+    match /teams/{teamId} {
+      allow get: if isValidId(teamId);
+      allow list: if true;
+      allow create: if isValidId(teamId)
+        && isValidTeam(incoming())
+        && incoming().id == teamId
+        && (
+          isAdmin()
+          || incoming().ownerUsername == 'league_admin'
+          || exists(/databases/$(database)/documents/accounts/$(incoming().ownerUsername))
+        );
+      allow update: if isValidId(teamId)
+        && isValidTeam(incoming())
+        && (
+          isAdmin()
+          || (
+            incoming().id == existing().id
+            && incoming().ownerUsername == existing().ownerUsername
+            && incoming().passNumber == existing().passNumber
+            && incoming().registeredAt == existing().registeredAt
+          )
+        );
+      allow delete: if isValidId(teamId);
+    }
+
+    // Atomic club logo uniqueness lock across all devices
+    match /logoClaims/{logoId} {
+      allow get, list: if true;
+      allow create: if isValidId(logoId)
+        && isValidLogoClaim(incoming())
+        && incoming().logoId == logoId
+        && incoming().claimedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(logoId);
+    }
+
+    // Rotating fixtures, scores, scorers, assists
+    match /matches/{matchId} {
+      allow get, list: if true;
+      allow create: if isValidId(matchId) && isValidMatch(incoming()) && incoming().id == matchId;
+      allow update: if isValidId(matchId) && isValidMatch(incoming()) && incoming().id == existing().id;
+      allow delete: if isValidId(matchId);
+    }
+
+    // Team appeals (strictly max 3 per team)
+    match /appeals/{appealId} {
+      allow get, list: if true;
+      allow create: if isValidId(appealId)
+        && isValidAppeal(incoming())
+        && incoming().id == appealId
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/teams/$(incoming().teamId));
+      allow update: if false;
+      allow delete: if isValidId(appealId);
+    }
+
+    // Shared league release setting
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create, update: if settingId == 'league'
+        && isValidLeagueSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Admin directory (managed out-of-band)
+    match /admins/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

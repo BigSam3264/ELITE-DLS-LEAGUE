@@ -1,0 +1,208 @@
+{
+  "entities": {
+    "Account": {
+      "title": "Account",
+      "description": "User account keyed by unique lowercase username with salted PBKDF2-SHA256 password hash.",
+      "type": "object",
+      "properties": {
+        "usernameKey": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 45
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "passwordSalt": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 32,
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "passwordAlgo": {
+          "type": "string",
+          "enum": ["PBKDF2-SHA256-100k"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "usernameKey",
+        "displayName",
+        "passwordHash",
+        "passwordSalt",
+        "passwordAlgo",
+        "role",
+        "createdAt",
+        "lastLoginAt"
+      ]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Registered Dream League club synced across all devices and tied to an owner username.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "passNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "ownerUsername": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_-]+$" },
+        "logoId": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "logoShape": { "type": "string", "enum": ["shield", "circle", "diamond", "badge"] },
+        "teamName": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "shortName": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 5 },
+        "managerName": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "contact": { "type": "string", "minLength": 3, "maxLength": 60 },
+        "captain": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "stadium": { "type": "string", "minLength": 2, "maxLength": 45 },
+        "formation": { "type": "string", "minLength": 3, "maxLength": 12 },
+        "primaryColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "secondaryColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "accentColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "crestPattern": { "type": "string", "enum": ["stripe", "diagonal", "chevron", "halves", "diamond"] },
+        "registeredAt": { "type": "string", "minLength": 10, "maxLength": 40 }
+      },
+      "required": [
+        "id",
+        "passNumber",
+        "ownerUsername",
+        "logoId",
+        "teamName",
+        "shortName",
+        "code",
+        "managerName",
+        "contact",
+        "captain",
+        "stadium",
+        "formation",
+        "primaryColor",
+        "secondaryColor",
+        "crestPattern",
+        "registeredAt"
+      ]
+    },
+    "LogoClaim": {
+      "title": "LogoClaim",
+      "description": "Atomic uniqueness lock guaranteeing two teams cannot claim the same club logo.",
+      "type": "object",
+      "properties": {
+        "logoId": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "ownerUsername": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_-]+$" },
+        "claimedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["logoId", "teamId", "ownerUsername", "claimedAt"]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "Scheduled, live, or completed fixture in the Round 1 and Round 2 rotation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "round": { "type": "integer" },
+        "matchday": { "type": "integer" },
+        "homeTeamId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "awayTeamId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "homeScore": { "type": "integer" },
+        "awayScore": { "type": "integer" },
+        "status": { "type": "string", "enum": ["scheduled", "live", "final"] },
+        "minute": { "type": "integer" },
+        "date": { "type": "string", "minLength": 8, "maxLength": 16 },
+        "kickoff": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "venue": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "releasedAt": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "deadlineAt": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "autoDraw": { "type": "boolean" },
+        "resultUploadedByAdmin": { "type": "boolean" },
+        "events": { "type": "array" }
+      },
+      "required": [
+        "id",
+        "round",
+        "matchday",
+        "homeTeamId",
+        "awayTeamId",
+        "homeScore",
+        "awayScore",
+        "status",
+        "minute",
+        "date",
+        "kickoff",
+        "venue",
+        "releasedAt",
+        "deadlineAt",
+        "events"
+      ]
+    },
+    "Appeal": {
+      "title": "Appeal",
+      "description": "Team appeal record capped at 3 appeals per team across the league.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 240 },
+        "appealNumber": { "type": "integer" },
+        "reopenedMatch": { "type": "boolean" },
+        "createdAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "matchId", "reason", "appealNumber", "reopenedMatch", "createdAtIso", "createdAt"]
+    },
+    "LeagueSettings": {
+      "title": "LeagueSettings",
+      "description": "Shared league release settings synced to all clients.",
+      "type": "object",
+      "properties": {
+        "releasedManually": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["releasedManually", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/accounts/{usernameKey}": {
+      "schema": { "$ref": "#/entities/Account" },
+      "description": "Unique username accounts storing salted PBKDF2-SHA256 password hashes."
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "All registered clubs synced live across players and Admin Console."
+    },
+    "/logoClaims/{logoId}": {
+      "schema": { "$ref": "#/entities/LogoClaim" },
+      "description": "Global atomic uniqueness lock preventing duplicate club crests across devices."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/Match" },
+      "description": "League fixtures, live scores, full-time results, and goal/assist events."
+    },
+    "/appeals/{appealId}": {
+      "schema": { "$ref": "#/entities/Appeal" },
+      "description": "Admin-logged team appeals (maximum 3 per team)."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/LeagueSettings" },
+      "description": "Shared league state flags (releasedManually)."
+    }
+  }
+}
