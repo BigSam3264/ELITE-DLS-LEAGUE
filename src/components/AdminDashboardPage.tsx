@@ -1,0 +1,1134 @@
+import { useEffect, useState } from 'react';
+import {
+  Bell,
+  BellOff,
+  Check,
+  Copy,
+  Eye,
+  LogOut,
+  Plus,
+  RefreshCw,
+  Scale,
+  ShieldCheck,
+  Target,
+  Trash2,
+  Upload,
+  Users,
+  Volume2,
+} from 'lucide-react';
+import type { AppealRecord, AuthSession, Match, RegisteredTeam } from '../types/league';
+import {
+  buildLeagueShareSummary,
+  computeHighestScoringTeams,
+  computeTopAssists,
+  computeTopScorers,
+  getActiveRound,
+} from '../utils/leagueStats';
+import { formatDeadlineRemaining } from '../utils/scheduler';
+import { computeStandings, formatMatchDate, getGoalDifferenceLabel } from '../utils/standings';
+import { CountdownTimer } from './CountdownTimer';
+import { ResultScorerUploader } from './ResultScorerUploader';
+import { TeamCrest } from './TeamCrest';
+import { UserDashboardPage } from './UserDashboardPage';
+
+const MAX_APPEALS_PER_TEAM = 3;
+
+interface AdminDashboardPageProps {
+  session: AuthSession;
+  teams: RegisteredTeam[];
+  matches: Match[];
+  appeals: AppealRecord[];
+  appealsByTeam: Record<string, number>;
+  leagueReleasedManually: boolean;
+  countdownFinished: boolean;
+  ringerMuted: boolean;
+  alertedStagesByMatch: Record<string, 0 | 1 | 2>;
+  activeRingerAlerts: Array<{ match: Match; stage: 1 | 2 }>;
+  onToggleRingerMute: () => void;
+  onTestRinger: () => void;
+  onReleaseNow: () => void;
+  onRegenerateSchedule: () => void;
+  onSimulateAutoDraw: (matchId: string) => void;
+  onAddMatch: () => void;
+  onEditMatch: (match: Match) => void;
+  onSaveMatch: (match: Match, isNew: boolean) => void;
+  onDeleteMatch: (matchId: string) => void;
+  openUploadSignal?: number;
+  onSubmitAppeal: (
+    teamId: string,
+    matchId: string,
+    reason: string,
+    reopenMatch: boolean
+  ) => void;
+  onRemoveRegisteredTeam: (id: string) => void;
+  onGoToRegisterTeam: () => void;
+  onViewTeamPass: () => void;
+  onResetLeague: () => void;
+  onSignOut: () => void;
+}
+
+export function AdminDashboardPage({
+  session,
+  teams,
+  matches,
+  appeals,
+  appealsByTeam,
+  leagueReleasedManually,
+  countdownFinished,
+  ringerMuted,
+  alertedStagesByMatch,
+  activeRingerAlerts,
+  onToggleRingerMute,
+  onTestRinger,
+  onReleaseNow,
+  onRegenerateSchedule,
+  onSimulateAutoDraw,
+  onAddMatch,
+  onEditMatch,
+  onSaveMatch,
+  onDeleteMatch,
+  openUploadSignal = 0,
+  onSubmitAppeal,
+  onRemoveRegisteredTeam,
+  onGoToRegisterTeam,
+  onViewTeamPass,
+  onResetLeague,
+  onSignOut,
+}: AdminDashboardPageProps) {
+  const [activeTab, setActiveTab] = useState<'console' | 'upload' | 'user-view'>('console');
+  const [uploadInitialMatchId, setUploadInitialMatchId] = useState<string | null>(null);
+  const [selectedRound, setSelectedRound] = useState<'all' | 1 | 2>('all');
+  const [appealTeamId, setAppealTeamId] = useState('');
+  const [appealMatchId, setAppealMatchId] = useState('');
+  const [appealReason, setAppealReason] = useState('');
+  const [reopenMatch, setReopenMatch] = useState(true);
+  const [appealError, setAppealError] = useState('');
+  const [appealSuccess, setAppealSuccess] = useState('');
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
+  useEffect(() => {
+    if (openUploadSignal > 0) {
+      setActiveTab('upload');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [openUploadSignal]);
+
+  const handleCopySummary = async () => {
+    const summary = buildLeagueShareSummary(teams, matches);
+    try {
+      await navigator.clipboard.writeText(summary);
+      setCopiedSummary(true);
+      window.setTimeout(() => setCopiedSummary(false), 2400);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = summary;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        setCopiedSummary(true);
+        window.setTimeout(() => setCopiedSummary(false), 2400);
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+  };
+
+  const teamsById = new Map(teams.map((t) => [t.id, t]));
+  const standings = computeStandings(teams, matches, appealsByTeam, true);
+  const topScorer = computeTopScorers(matches, teams, true)[0] ?? null;
+  const topAssist = computeTopAssists(matches, teams, true)[0] ?? null;
+  const topTeam = computeHighestScoringTeams(matches, teams, true)[0] ?? null;
+  const activeRound = getActiveRound(matches);
+
+  const effectiveAppealTeamId =
+    appealTeamId && teams.some((t) => t.id === appealTeamId)
+      ? appealTeamId
+      : teams[0]?.id ?? '';
+
+  const visibleMatches = matches
+    .filter((m) => (selectedRound === 'all' ? true : m.round === selectedRound))
+    .sort((a, b) => a.matchday - b.matchday);
+
+  const pendingMatches = matches
+    .filter((m) => m.status !== 'final')
+    .sort((a, b) => a.matchday - b.matchday);
+  const nextPendingMatch = pendingMatches[0] ?? null;
+
+  const handleOpenUploader = (matchId?: string) => {
+    setUploadInitialMatchId(matchId ?? nextPendingMatch?.id ?? null);
+    setActiveTab('upload');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const teamMatches = matches
+    .filter(
+      (m) => m.homeTeamId === effectiveAppealTeamId || m.awayTeamId === effectiveAppealTeamId
+    )
+    .sort((a, b) => a.matchday - b.matchday);
+
+  const usedAppealsForSelected = effectiveAppealTeamId
+    ? appealsByTeam[effectiveAppealTeamId] ?? 0
+    : 0;
+  const appealLimitReached = usedAppealsForSelected >= MAX_APPEALS_PER_TEAM;
+
+  const handleAppealSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppealSuccess('');
+
+    if (!effectiveAppealTeamId) {
+      setAppealError('Wait for teams to register before submitting an appeal.');
+      return;
+    }
+    if (appealLimitReached) {
+      setAppealError(
+        'This team has already used the maximum of 3 appeals for the entire league.'
+      );
+      return;
+    }
+    const chosenMatchId =
+      appealMatchId && teamMatches.some((m) => m.id === appealMatchId)
+        ? appealMatchId
+        : teamMatches[0]?.id ?? '';
+    if (!chosenMatchId) {
+      setAppealError('No match exists yet for this team.');
+      return;
+    }
+    if (appealReason.trim().length < 5) {
+      setAppealError('Enter a brief reason for the appeal (at least 5 characters).');
+      return;
+    }
+
+    onSubmitAppeal(effectiveAppealTeamId, chosenMatchId, appealReason.trim(), reopenMatch);
+    setAppealReason('');
+    setAppealError('');
+    setAppealSuccess(
+      `Appeal recorded (${usedAppealsForSelected + 1} / ${MAX_APPEALS_PER_TEAM} used).`
+    );
+  };
+
+  const leagueLive = countdownFinished || leagueReleasedManually;
+
+  return (
+    <div className="mx-auto max-w-[1200px] px-4 pt-8 pb-28 sm:px-6 sm:pt-10 lg:px-8">
+      {/* Header + Console / User View Switcher */}
+      <div className="flex flex-wrap items-end justify-between gap-6 border-b border-[var(--color-line)] pb-6">
+        <div>
+          <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--color-gold)]">
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            <span>Admin Access · All Features Unlocked Anytime</span>
+          </div>
+          <h1 className="font-display mt-1.5 text-4xl font-bold tracking-tight text-white sm:text-5xl">
+            {activeTab === 'console'
+              ? 'Admin Control Console'
+              : activeTab === 'upload'
+                ? 'Upload Results & Scorers'
+                : 'User Page Preview'}
+          </h1>
+          <p className="mt-1.5 text-sm text-[var(--color-ink-muted)]">
+            Signed in as {session.displayName}. Registered teams count starts from zero as real
+            players sign up and register.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Segmented Admin Console / Upload Results / User Page View */}
+          <div
+            role="tablist"
+            aria-label="Switch admin view"
+            className="inline-flex flex-wrap rounded-md border border-[var(--color-gold-line)] bg-[var(--color-surface)] p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'console'}
+              onClick={() => setActiveTab('console')}
+              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                activeTab === 'console'
+                  ? 'bg-[var(--color-gold)] text-[#0A0E0C]'
+                  : 'text-[var(--color-ink-muted)] hover:text-white'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Admin Page</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'upload'}
+              onClick={() => handleOpenUploader()}
+              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                activeTab === 'upload'
+                  ? 'bg-[var(--color-gold)] text-[#0A0E0C]'
+                  : 'text-[var(--color-gold)] hover:text-white'
+              }`}
+            >
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Upload Results</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'user-view'}
+              onClick={() => setActiveTab('user-view')}
+              className={`inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                activeTab === 'user-view'
+                  ? 'bg-[var(--color-gold)] text-[#0A0E0C]'
+                  : 'text-[var(--color-ink-muted)] hover:text-white'
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>User Page</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-xs font-medium text-[var(--color-ink-muted)] transition-colors hover:text-white whitespace-nowrap shrink-0"
+          >
+            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Sign Out</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Dedicated Upload Results & Scorers View */}
+      {activeTab === 'upload' ? (
+        <ResultScorerUploader
+          teams={teams}
+          matches={matches}
+          initialMatchId={uploadInitialMatchId}
+          onSaveMatch={onSaveMatch}
+          onDeleteMatch={onDeleteMatch}
+          onGoToRegisterTeam={onGoToRegisterTeam}
+        />
+      ) : activeTab === 'user-view' ? (
+        <div className="mt-6">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-pitch)]/35 bg-[var(--color-pitch-soft)] px-4 py-3 text-xs text-white/90">
+            <span>
+              Viewing the exact read-only screen users see{' '}
+              {leagueLive
+                ? 'right now (fixtures live).'
+                : 'once the Sunday 12:00 AM countdown completes.'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveTab('console')}
+              className="font-semibold text-[var(--color-gold)] underline-offset-4 hover:underline whitespace-nowrap"
+            >
+              Return to Admin Page
+            </button>
+          </div>
+
+          <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-canvas)]">
+            <UserDashboardPage
+              session={{
+                ...session,
+                role: 'user',
+                displayName: 'User Preview',
+              }}
+              teams={teams}
+              matches={matches}
+              appealsByTeam={appealsByTeam}
+              onSignOut={onSignOut}
+              onViewTeamPass={onViewTeamPass}
+              embeddedPreview
+            />
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Quick Admin Actions Bar */}
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {!leagueLive && teams.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={onReleaseNow}
+                  className="rounded-md border border-[var(--color-pitch)] bg-[var(--color-pitch-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--color-pitch)] transition-colors hover:bg-[var(--color-pitch)] hover:text-[#0A0E0C] whitespace-nowrap"
+                >
+                  Release Matchday 1 Now
+                </button>
+              )}
+              {teams.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={onRegenerateSchedule}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:border-[var(--color-gold-line)] whitespace-nowrap"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Rotate Schedule</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onGoToRegisterTeam}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:border-[var(--color-gold-line)] whitespace-nowrap"
+              >
+                <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Register Team</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleCopySummary}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:border-[var(--color-gold-line)] whitespace-nowrap"
+              >
+                {copiedSummary ? (
+                  <Check className="h-3.5 w-3.5 text-[var(--color-pitch)]" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{copiedSummary ? 'Copied Summary' : 'Copy Summary'}</span>
+              </button>
+              {teams.length >= 2 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenUploader()}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-gold)] px-4 py-2 text-xs font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)] whitespace-nowrap"
+                  >
+                    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Upload Result &amp; Scorers</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onAddMatch}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:border-[var(--color-gold-line)] whitespace-nowrap"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>New Match</span>
+                  </button>
+                </>
+              )}
+            </div>
+
+            {(teams.length > 0 || matches.length > 0 || appeals.length > 0) && (
+              <button
+                type="button"
+                onClick={onResetLeague}
+                className="text-xs font-medium text-[var(--color-ink-subtle)] underline-offset-4 hover:text-[var(--color-live)] hover:underline whitespace-nowrap"
+              >
+                Clear All League Data
+              </button>
+            )}
+          </div>
+
+          {/* KPI Strip — Registered Teams Count Front & Center */}
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-xl border border-[var(--color-gold-line)] bg-gradient-to-br from-[#121D19] via-[#0B1210] to-[#1A1508] p-4">
+              <p className="text-xs font-medium text-[var(--color-gold)]">
+                Registered Teams
+              </p>
+              <p className="font-display font-mono-num mt-1 text-4xl font-bold leading-none text-white">
+                {teams.length}
+              </p>
+              <p className="mt-1.5 text-xs text-[var(--color-ink-muted)]">
+                {teams.length < 2
+                  ? `Need ${2 - teams.length} more to start fixtures`
+                  : `Round ${activeRound} · ${matches.length} fixtures`}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-xs text-[var(--color-ink-muted)]">Highest Goal Scorer</p>
+                {teams.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenUploader()}
+                    aria-label="Upload match result and scorers"
+                    title="Upload match result & scorers"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] text-[var(--color-gold)] transition-colors hover:bg-[var(--color-gold)] hover:text-[#0A0E0C]"
+                  >
+                    <Upload className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <p className="mt-1 truncate text-lg font-bold text-white">
+                {topScorer ? topScorer.player : '—'}
+              </p>
+              <p className="mt-0.5 font-mono-num text-xs text-[var(--color-gold)]">
+                {topScorer ? `${topScorer.goals} goals · ${topScorer.team.code}` : 'No goals yet'}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-xs text-[var(--color-ink-muted)]">Top Assist Provider</p>
+                {teams.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenUploader()}
+                    aria-label="Upload match result and assists"
+                    title="Upload match result & assists"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] text-[var(--color-gold)] transition-colors hover:bg-[var(--color-gold)] hover:text-[#0A0E0C]"
+                  >
+                    <Upload className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <p className="mt-1 truncate text-lg font-bold text-white">
+                {topAssist ? topAssist.player : '—'}
+              </p>
+              <p className="mt-0.5 font-mono-num text-xs text-[var(--color-pitch)]">
+                {topAssist
+                  ? `${topAssist.assists} assists · ${topAssist.team.code}`
+                  : 'No assists yet'}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
+              <p className="text-xs text-[var(--color-ink-muted)]">Highest Scoring Team</p>
+              <p className="mt-1 truncate text-lg font-bold text-white">
+                {topTeam && topTeam.goalsFor > 0 ? topTeam.team.teamName : '—'}
+              </p>
+              <p className="mt-0.5 font-mono-num text-xs text-white/80">
+                {topTeam && topTeam.goalsFor > 0
+                  ? `${topTeam.goalsFor} goals (${topTeam.perGame}/match)`
+                  : 'No goals yet'}
+              </p>
+            </div>
+          </div>
+
+          {/* Dedicated Admin Upload Match Results & Scorers Icon Panel */}
+          <section
+            aria-label="Upload match results and scorers"
+            className="mt-6 flex flex-col gap-4 rounded-xl border border-[var(--color-gold-line)] bg-[var(--color-surface)] p-5 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-4 min-w-0">
+              <button
+                type="button"
+                onClick={() => handleOpenUploader()}
+                aria-label="Open match result and scorer uploader"
+                className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--color-gold)] text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)]"
+              >
+                <Upload className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-gold)]">
+                  <Target className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Admin-Only Uploader</span>
+                </div>
+                <h2 className="font-display mt-0.5 text-2xl font-bold leading-tight tracking-tight text-white">
+                  Upload Match Results &amp; Scorers
+                </h2>
+                <p className="mt-0.5 text-xs text-[var(--color-ink-muted)]">
+                  {teams.length < 2
+                    ? 'Register at least 2 teams to unlock match score, goal scorer, and assist uploads.'
+                    : nextPendingMatch
+                      ? `${pendingMatches.length} pending ${
+                          pendingMatches.length === 1 ? 'fixture' : 'fixtures'
+                        } waiting for scores, goal scorers, and assists.`
+                      : 'All scheduled fixtures are updated. Post a custom match result anytime.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {teams.length < 2 ? (
+                <button
+                  type="button"
+                  onClick={onGoToRegisterTeam}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-gold)] px-4 py-2 text-xs font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)] whitespace-nowrap"
+                >
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Register Teams</span>
+                </button>
+              ) : (
+                <>
+                  {nextPendingMatch && (
+                    <button
+                      type="button"
+                      onClick={() => onEditMatch(nextPendingMatch)}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-gold)] px-4 py-2 text-xs font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)] whitespace-nowrap"
+                    >
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Upload MD {nextPendingMatch.matchday}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onAddMatch}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--color-gold)] transition-colors hover:bg-[var(--color-gold)] hover:text-[#0A0E0C] whitespace-nowrap"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>New Result &amp; Scorers</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+
+          {/* Countdown banner */}
+          <div className="mt-6 flex flex-col items-start justify-between gap-4 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-5 lg:flex-row lg:items-center">
+            <div>
+              <p className="text-xs font-medium text-[var(--color-gold)]">
+                {leagueLive
+                  ? 'League Fixtures Released'
+                  : 'Scheduled Kickoff · Sunday, Dec 20 · 12:00 AM'}
+              </p>
+              <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+                {leagueLive
+                  ? 'Users can now view their read-only Matchday 1 fixtures and table.'
+                  : 'Users stay on My Team Pass until the countdown finishes. Admin has full access right now.'}
+              </p>
+            </div>
+            <div className="w-full max-w-[390px]">
+              <CountdownTimer size="md" />
+            </div>
+          </div>
+
+          {/* Result Reminder Ringer Timer (alerts twice per pending match) */}
+          <section
+            aria-label="Result reminder ringer timer"
+            className={`mt-6 rounded-xl border p-5 transition-colors ${
+              activeRingerAlerts.some((a) => a.stage === 2)
+                ? 'border-[var(--color-live)] bg-[var(--color-live-soft)]'
+                : activeRingerAlerts.length > 0
+                  ? 'border-[var(--color-gold-line)] bg-[var(--color-gold-soft)]'
+                  : 'border-[var(--color-line)] bg-[var(--color-surface)]'
+            }`}
+          >
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--color-gold)]">
+                  {ringerMuted ? (
+                    <BellOff className="h-4 w-4 text-[var(--color-ink-subtle)]" aria-hidden="true" />
+                  ) : (
+                    <Bell className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>Result Reminder Ringer · Alerts Twice Per Match</span>
+                </div>
+                <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+                  {activeRingerAlerts.length > 0
+                    ? `${activeRingerAlerts.length} pending ${
+                        activeRingerAlerts.length === 1 ? 'fixture needs' : 'fixtures need'
+                      } a match result before the 24-hour auto-draw deadline.`
+                    : 'Rings Alert 1 at 12 hours left and Alert 2 (Final) at 1 hour left if a result has not been uploaded.'}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={onToggleRingerMute}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-xs font-medium text-white transition-colors hover:border-[var(--color-gold-line)] whitespace-nowrap"
+                >
+                  {ringerMuted ? (
+                    <>
+                      <BellOff className="h-3.5 w-3.5 text-[var(--color-ink-subtle)]" aria-hidden="true" />
+                      <span>Muted</span>
+                    </>
+                  ) : (
+                    <>
+                      <Bell className="h-3.5 w-3.5 text-[var(--color-pitch)]" aria-hidden="true" />
+                      <span>Sound On</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={onTestRinger}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] px-3 py-2 text-xs font-semibold text-[var(--color-gold)] transition-colors hover:bg-[var(--color-gold)] hover:text-[#0A0E0C] whitespace-nowrap"
+                >
+                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Test Ringer (2x)</span>
+                </button>
+              </div>
+            </div>
+
+            {activeRingerAlerts.length > 0 && (
+              <div className="mt-4 divide-y divide-[var(--color-line)] rounded-lg border border-[var(--color-line)] bg-[var(--color-canvas)]/70">
+                {activeRingerAlerts.map(({ match, stage }) => {
+                  const home = teamsById.get(match.homeTeamId);
+                  const away = teamsById.get(match.awayTeamId);
+                  if (!home || !away) return null;
+                  const alertedCount = alertedStagesByMatch[match.id] ?? stage;
+                  return (
+                    <div
+                      key={match.id}
+                      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-white">
+                          Round {match.round} · MD {match.matchday}: {home.teamName} vs{' '}
+                          {away.teamName}
+                        </p>
+                        <p
+                          className={`mt-0.5 font-mono-num font-medium ${
+                            stage === 2 ? 'text-[var(--color-live)]' : 'text-[var(--color-gold)]'
+                          }`}
+                        >
+                          {stage === 2
+                            ? 'Alert 2 of 2 · Final (1h left)'
+                            : 'Alert 1 of 2 (12h left)'}{' '}
+                          · {formatDeadlineRemaining(match.deadlineAt)} · Rang {alertedCount}/2
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onEditMatch(match)}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-gold)] px-3 py-1.5 text-xs font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)] whitespace-nowrap"
+                      >
+                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Upload Result</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Registered Teams List */}
+          <section className="mt-12">
+            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--color-line)] pb-3">
+              <div>
+                <h2 className="font-display text-3xl font-bold tracking-tight text-white">
+                  Registered Teams ({teams.length})
+                </h2>
+                <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">
+                  Live count updates automatically as new players register their clubs
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onGoToRegisterTeam}
+                className="text-xs font-semibold text-[var(--color-gold)] underline-offset-4 hover:underline whitespace-nowrap"
+              >
+                + Register a Team
+              </button>
+            </div>
+
+            {teams.length === 0 ? (
+              <div className="mt-5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-8 text-center">
+                <p className="text-base font-semibold text-white">No teams registered yet</p>
+                <p className="mx-auto mt-1.5 max-w-md text-sm text-[var(--color-ink-muted)]">
+                  Share the link so players can sign up and register their teams. Once at least 2
+                  teams register, Round 1 and Round 2 fixtures generate automatically (one match
+                  per day).
+                </p>
+              </div>
+            ) : (
+              <div className="mt-5 overflow-hidden rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] divide-y divide-[var(--color-line)]">
+                {teams.map((team, index) => (
+                  <div
+                    key={team.id}
+                    className="flex flex-wrap items-center justify-between gap-4 px-5 py-4"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="w-6 font-mono-num text-xs text-[var(--color-ink-subtle)]">
+                        {index + 1}.
+                      </span>
+                      <TeamCrest team={team} size="md" />
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-white">{team.teamName}</p>
+                        <p className="truncate text-xs text-[var(--color-ink-muted)]">
+                          {team.managerName} · {team.stadium} · {team.formation} · {team.contact}
+                        </p>
+                        <p className="mt-0.5 font-mono-num text-[11px] text-[var(--color-gold)]">
+                          {team.passNumber}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveRegisteredTeam(team.id)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-live)] transition-colors hover:bg-[var(--color-live-soft)] whitespace-nowrap"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Remove</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Rotating Schedule (Round 1 & Round 2) */}
+          <section className="mt-14">
+            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--color-line)] pb-3">
+              <div>
+                <h2 className="font-display text-3xl font-bold tracking-tight text-white">
+                  Rotating Schedule (Round 1 &amp; Round 2)
+                </h2>
+                <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">
+                  One match per day · No repeated opponents within a round · 24h auto-draw rule
+                </p>
+              </div>
+              {matches.length > 0 && (
+                <div className="inline-flex rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5">
+                  {(['all', 1, 2] as const).map((r) => (
+                    <button
+                      key={String(r)}
+                      type="button"
+                      onClick={() => setSelectedRound(r)}
+                      className={`rounded px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                        selectedRound === r
+                          ? 'bg-[var(--color-surface-subtle)] text-white'
+                          : 'text-[var(--color-ink-muted)] hover:text-white'
+                      }`}
+                    >
+                      {r === 'all' ? 'All Rounds' : `Round ${r}`}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {visibleMatches.length === 0 ? (
+              <div className="mt-5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-6 text-sm text-[var(--color-ink-muted)]">
+                Fixtures will appear here automatically once at least 2 real teams have registered.
+              </div>
+            ) : (
+              <div className="mt-5 overflow-hidden rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] divide-y divide-[var(--color-line)]">
+                {visibleMatches.map((match) => {
+                  const home = teamsById.get(match.homeTeamId);
+                  const away = teamsById.get(match.awayTeamId);
+                  if (!home || !away) return null;
+
+                  return (
+                    <div
+                      key={match.id}
+                      className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                    >
+                      <div className="min-w-[165px] text-xs">
+                        <div className="font-mono-num font-semibold text-white">
+                          Round {match.round} · MD {match.matchday}
+                        </div>
+                        <div className="text-[var(--color-ink-subtle)]">
+                          {formatMatchDate(match.date)} · {match.kickoff}
+                        </div>
+                      </div>
+
+                      <div className="grid flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3">
+                        <div className="flex items-center justify-end gap-2 min-w-0">
+                          <span className="truncate text-xs sm:text-sm font-semibold text-white text-right">
+                            {home.teamName}
+                          </span>
+                          <TeamCrest team={home} size="sm" />
+                        </div>
+                        <div className="min-w-[50px] sm:min-w-[60px] text-center font-display font-mono-num text-xl sm:text-2xl font-bold text-white">
+                          {match.status === 'scheduled' ? (
+                            <span className="font-sans text-xs text-[var(--color-ink-subtle)]">
+                              vs
+                            </span>
+                          ) : (
+                            `${match.homeScore}–${match.awayScore}`
+                          )}
+                        </div>
+                        <div className="flex items-center justify-start gap-2 min-w-0">
+                          <TeamCrest team={away} size="sm" />
+                          <span className="truncate text-xs sm:text-sm font-semibold text-white text-left">
+                            {away.teamName}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 sm:w-[270px] sm:justify-end">
+                        <span
+                          className={`font-mono-num text-[11px] font-medium ${
+                            match.autoDraw
+                              ? 'text-[var(--color-gold)]'
+                              : match.status === 'final'
+                                ? 'text-[var(--color-pitch)]'
+                                : (alertedStagesByMatch[match.id] ?? 0) === 2
+                                  ? 'text-[var(--color-live)]'
+                                  : (alertedStagesByMatch[match.id] ?? 0) === 1
+                                    ? 'text-[var(--color-gold)]'
+                                    : 'text-[var(--color-ink-muted)]'
+                          }`}
+                        >
+                          {match.autoDraw
+                            ? 'Auto-Draw (1pt each)'
+                            : match.status === 'final'
+                              ? 'Result Uploaded'
+                              : `${formatDeadlineRemaining(match.deadlineAt)}${
+                                  (alertedStagesByMatch[match.id] ?? 0) > 0
+                                    ? ` · Alert ${alertedStagesByMatch[match.id]}/2`
+                                    : ''
+                                }`}
+                        </span>
+
+                        <div className="flex items-center gap-2">
+                          {match.status !== 'final' && (
+                            <button
+                              type="button"
+                              onClick={() => onSimulateAutoDraw(match.id)}
+                              className="rounded-md border border-[var(--color-line-strong)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-ink-muted)] transition-colors hover:border-[var(--color-gold-line)] hover:text-[var(--color-gold)] whitespace-nowrap"
+                              title="Apply 24-hour auto-draw (0–0, 1 pt each)"
+                            >
+                              24h Draw
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onEditMatch(match)}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] px-3 py-1 text-xs font-semibold text-[var(--color-gold)] transition-colors hover:bg-[var(--color-gold)] hover:text-[#0A0E0C] whitespace-nowrap"
+                          >
+                            <Upload className="h-3 w-3" aria-hidden="true" />
+                            <span>{match.status === 'final' ? 'Edit Result' : 'Upload Result'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Team Appeals (Max 3 per team) */}
+          <section className="mt-14">
+            <div className="border-b border-[var(--color-line)] pb-3">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--color-gold)]">
+                <Scale className="h-4 w-4" aria-hidden="true" />
+                <span>Team Appeals</span>
+              </div>
+              <h2 className="font-display mt-1 text-3xl font-bold tracking-tight text-white">
+                Appeal Space (Max 3 Appeals Per Team)
+              </h2>
+            </div>
+
+            <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <form
+                onSubmit={handleAppealSubmit}
+                className="rounded-xl border border-[var(--color-gold-line)] bg-[var(--color-surface)] p-5 lg:col-span-5"
+              >
+                {appealError && (
+                  <div className="mb-4 rounded-md border border-red-400/40 bg-[var(--color-live-soft)] px-3 py-2 text-xs font-medium text-[var(--color-live)]">
+                    {appealError}
+                  </div>
+                )}
+                {appealSuccess && (
+                  <div className="mb-4 rounded-md border border-[var(--color-pitch)]/40 bg-[var(--color-pitch-soft)] px-3 py-2 text-xs font-medium text-[var(--color-pitch)]">
+                    {appealSuccess}
+                  </div>
+                )}
+
+                {teams.length === 0 ? (
+                  <p className="text-sm text-[var(--color-ink-muted)]">
+                    Appeals become available once teams register and fixtures are created.
+                  </p>
+                ) : (
+                  <div className="space-y-4">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+                        Team
+                      </label>
+                      <select
+                        value={effectiveAppealTeamId}
+                        onChange={(e) => {
+                          setAppealTeamId(e.target.value);
+                          setAppealMatchId('');
+                          setAppealError('');
+                          setAppealSuccess('');
+                        }}
+                        className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white"
+                      >
+                        {teams.map((t) => {
+                          const count = appealsByTeam[t.id] ?? 0;
+                          return (
+                            <option key={t.id} value={t.id}>
+                              {t.teamName} ({count}/{MAX_APPEALS_PER_TEAM} appeals used)
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <p className="mt-1 font-mono-num text-[11px] text-[var(--color-gold)]">
+                        Remaining appeals:{' '}
+                        {Math.max(0, MAX_APPEALS_PER_TEAM - usedAppealsForSelected)} of{' '}
+                        {MAX_APPEALS_PER_TEAM}
+                      </p>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+                        Match
+                      </label>
+                      <select
+                        value={appealMatchId || teamMatches[0]?.id || ''}
+                        onChange={(e) => setAppealMatchId(e.target.value)}
+                        className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white"
+                      >
+                        {teamMatches.length === 0 && (
+                          <option value="">No matches yet</option>
+                        )}
+                        {teamMatches.map((m) => {
+                          const h = teamsById.get(m.homeTeamId);
+                          const a = teamsById.get(m.awayTeamId);
+                          return (
+                            <option key={m.id} value={m.id}>
+                              R{m.round} MD{m.matchday}: {h?.code} vs {a?.code}
+                              {m.autoDraw ? ' (Auto-Draw)' : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+                        Appeal Reason
+                      </label>
+                      <textarea
+                        rows={3}
+                        maxLength={220}
+                        value={appealReason}
+                        onChange={(e) => setAppealReason(e.target.value)}
+                        placeholder="Describe why this team is appealing the match result or auto-draw..."
+                        className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-gold)] focus:outline-none"
+                      />
+                    </div>
+
+                    <label className="flex items-center gap-2 text-xs text-[var(--color-ink-muted)]">
+                      <input
+                        type="checkbox"
+                        checked={reopenMatch}
+                        onChange={(e) => setReopenMatch(e.target.checked)}
+                        className="accent-[#F5B942]"
+                      />
+                      <span>Reopen match &amp; reset 24h deadline so result can be uploaded</span>
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={appealLimitReached || teamMatches.length === 0}
+                      className="w-full rounded-md bg-[var(--color-gold)] px-4 py-2.5 text-xs font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      {appealLimitReached
+                        ? 'Appeal Limit Reached (3 / 3)'
+                        : 'Submit Team Appeal'}
+                    </button>
+                  </div>
+                )}
+              </form>
+
+              <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-5 lg:col-span-7">
+                <h3 className="font-display text-xl font-bold text-white">
+                  Appeals Log ({appeals.length})
+                </h3>
+                {appeals.length === 0 ? (
+                  <p className="mt-3 text-sm text-[var(--color-ink-muted)]">
+                    No appeals have been filed yet.
+                  </p>
+                ) : (
+                  <div className="mt-4 divide-y divide-[var(--color-line)]">
+                    {appeals.map((ap) => {
+                      const team = teamsById.get(ap.teamId);
+                      const match = matches.find((m) => m.id === ap.matchId);
+                      return (
+                        <div key={ap.id} className="py-3.5 first:pt-0 last:pb-0">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-white">
+                              {team?.teamName ?? ap.teamId}{' '}
+                              <span className="font-mono-num text-[var(--color-gold)]">
+                                · Appeal {ap.appealNumber}/3
+                              </span>
+                            </span>
+                            <span className="font-mono-num text-[var(--color-ink-subtle)]">
+                              {match ? `Round ${match.round} MD${match.matchday}` : 'Match'}{' '}
+                              {ap.reopenedMatch ? '· Reopened' : ''}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs leading-relaxed text-[var(--color-ink-muted)]">
+                            {ap.reason}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Standings */}
+          {standings.length > 0 && (
+            <section className="mt-14 pb-10">
+              <div className="border-b border-[var(--color-line)] pb-3">
+                <h2 className="font-display text-3xl font-bold tracking-tight text-white">
+                  Current Standings
+                </h2>
+              </div>
+
+              <div className="mt-5 overflow-hidden rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)]">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[var(--color-line)] bg-[var(--color-surface-elevated)] text-xs font-medium text-[var(--color-ink-muted)]">
+                        <th className="w-12 py-3 pl-5 pr-2">Pos</th>
+                        <th className="py-3 pr-3">Club</th>
+                        <th className="w-10 py-3 px-1 text-right font-mono-num">P</th>
+                        <th className="w-10 py-3 px-1 text-right font-mono-num">W</th>
+                        <th className="w-10 py-3 px-1 text-right font-mono-num">D</th>
+                        <th className="w-10 py-3 px-1 text-right font-mono-num">L</th>
+                        <th className="w-11 py-3 px-1 text-right font-mono-num">GF</th>
+                        <th className="w-11 py-3 px-1 text-right font-mono-num">GA</th>
+                        <th className="w-12 py-3 px-1 text-right font-mono-num">GD</th>
+                        <th className="w-14 py-3 px-2 text-right font-mono-num font-semibold text-white">
+                          Pts
+                        </th>
+                        <th className="w-20 py-3 pl-2 pr-5 text-right font-mono-num">Appeals</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {standings.map((row, idx) => (
+                        <tr
+                          key={row.team.id}
+                          className="border-b border-[var(--color-line)] last:border-b-0"
+                        >
+                          <td className="py-3 pl-5 pr-2 font-mono-num text-xs font-semibold text-[var(--color-gold)]">
+                            {idx + 1}
+                          </td>
+                          <td className="py-3 pr-3">
+                            <div className="flex items-center gap-2.5">
+                              <TeamCrest team={row.team} size="sm" />
+                              <span className="truncate font-semibold text-white">
+                                {row.team.teamName}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-1 text-right font-mono-num text-xs text-[var(--color-ink-muted)]">
+                            {row.played}
+                          </td>
+                          <td className="py-3 px-1 text-right font-mono-num text-xs text-[var(--color-ink-muted)]">
+                            {row.won}
+                          </td>
+                          <td className="py-3 px-1 text-right font-mono-num text-xs text-[var(--color-ink-muted)]">
+                            {row.drawn}
+                          </td>
+                          <td className="py-3 px-1 text-right font-mono-num text-xs text-[var(--color-ink-muted)]">
+                            {row.lost}
+                          </td>
+                          <td className="py-3 px-1 text-right font-mono-num text-xs text-[var(--color-ink-muted)]">
+                            {row.goalsFor}
+                          </td>
+                          <td className="py-3 px-1 text-right font-mono-num text-xs text-[var(--color-ink-muted)]">
+                            {row.goalsAgainst}
+                          </td>
+                          <td className="py-3 px-1 text-right font-mono-num text-xs text-[var(--color-ink-muted)]">
+                            {getGoalDifferenceLabel(row.goalDifference)}
+                          </td>
+                          <td className="py-3 px-2 text-right font-mono-num text-sm font-bold text-white">
+                            {row.points}
+                          </td>
+                          <td className="py-3 pl-2 pr-5 text-right font-mono-num text-xs text-[var(--color-gold)]">
+                            {row.appealsUsed}/{MAX_APPEALS_PER_TEAM}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

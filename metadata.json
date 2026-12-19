@@ -1,0 +1,6 @@
+{
+  "name": "Dream League Hub",
+  "description": "Group stage match schedules, live scores, and team standings for the Dream League football tournament.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
