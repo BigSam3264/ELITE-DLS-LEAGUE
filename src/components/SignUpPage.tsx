@@ -27,6 +27,32 @@ import heroImg from '../assets/images/elite_stadium_gold_hero_1797617906931.jpg'
 const LAST_USERNAME_KEY = 'edls-last-username-v1';
 const FORMATIONS = ['4-3-3', '4-2-3-1', '4-4-2', '3-5-2', '5-3-2'];
 
+function formatAuthError(err: unknown): string {
+  console.error('Auth error:', err);
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  const lower = raw.toLowerCase();
+
+  if (lower.includes('webcrypto_unavailable')) {
+    return 'Encrypted sign-in requires a secure HTTPS (https://) connection and a modern browser.';
+  }
+  if (lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
+    return 'The league database rejected this request (permissions). Please refresh and try again, or contact the league admin.';
+  }
+  if (lower.includes('quota exceeded') || lower.includes('resource-exhausted')) {
+    return 'Daily league database quota has been reached. Please try again after midnight Pacific or ask the admin to check Firebase quota.';
+  }
+  if (lower.includes('already-exists')) {
+    return 'That username is already registered. Switch to Log In instead.';
+  }
+  if (lower.includes('client is offline') || lower.includes('unavailable') || lower.includes('failed to fetch')) {
+    return 'Could not reach the league database. Check your internet connection, disable any VPN/ad-blocker blocking Google/Firebase, and try again.';
+  }
+  if (lower.includes('aborted')) {
+    return 'Another player updated this record at the same time. Please tap submit once more.';
+  }
+  return 'Could not complete your request to the league database. Please check your connection and try again.';
+}
+
 interface SignUpPageProps {
   onAuthenticated: (session: AuthSession) => void;
 }
@@ -200,8 +226,8 @@ export function SignUpPage({ onAuthenticated }: SignUpPageProps) {
           // Ignore storage error
         }
         onAuthenticated(result.session);
-      } catch {
-        setError('Network error while connecting to league servers. Please try again.');
+      } catch (err) {
+        setError(formatAuthError(err));
       } finally {
         setSubmitting(false);
       }
@@ -267,8 +293,8 @@ export function SignUpPage({ onAuthenticated }: SignUpPageProps) {
         }
         onAuthenticated(result.session);
       }
-    } catch {
-      setError('Network error while connecting to league servers. Please try again.');
+    } catch (err) {
+      setError(formatAuthError(err));
     } finally {
       setSubmitting(false);
     }

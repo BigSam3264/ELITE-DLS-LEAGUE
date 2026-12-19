@@ -314,12 +314,12 @@ service cloud.firestore {
         && isValidAccountRecovery(incoming())
         && incoming().usernameKey == usernameKey
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/accounts/$(usernameKey))
+        && existsAfter(/databases/$(database)/documents/accounts/$(usernameKey))
         && (
           !('teamId' in incoming())
           || (
-            exists(/databases/$(database)/documents/teams/$(incoming().teamId))
-            && get(/databases/$(database)/documents/teams/$(incoming().teamId)).data.ownerUsername == usernameKey
+            existsAfter(/databases/$(database)/documents/teams/$(incoming().teamId))
+            && getAfter(/databases/$(database)/documents/teams/$(incoming().teamId)).data.ownerUsername == usernameKey
           )
         );
       allow update: if isValidUsername(usernameKey)
@@ -334,8 +334,8 @@ service cloud.firestore {
             && (
               !('teamId' in incoming())
               || (
-                exists(/databases/$(database)/documents/teams/$(incoming().teamId))
-                && get(/databases/$(database)/documents/teams/$(incoming().teamId)).data.ownerUsername == usernameKey
+                existsAfter(/databases/$(database)/documents/teams/$(incoming().teamId))
+                && getAfter(/databases/$(database)/documents/teams/$(incoming().teamId)).data.ownerUsername == usernameKey
               )
             )
           )

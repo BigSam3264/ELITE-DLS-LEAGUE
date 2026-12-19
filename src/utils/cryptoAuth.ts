@@ -38,15 +38,27 @@ export function generateSaltHex(): string {
   return bytesToHex(salt);
 }
 
+function requireSubtleCrypto(): SubtleCrypto {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) {
+    throw new Error(
+      'WEBCRYPTO_UNAVAILABLE: Encrypted sign-in requires a secure HTTPS connection (https://) and a modern browser.'
+    );
+  }
+  return subtle;
+}
+
 export async function sha256Hex(value: string): Promise<string> {
+  const subtle = requireSubtleCrypto();
   const encoded = new TextEncoder().encode(value);
-  const digest = await crypto.subtle.digest('SHA-256', encoded);
+  const digest = await subtle.digest('SHA-256', encoded);
   return bytesToHex(new Uint8Array(digest));
 }
 
 export async function hashPasswordPBKDF2(password: string, saltHex: string): Promise<string> {
+  const subtle = requireSubtleCrypto();
   const enc = new TextEncoder();
-  const keyMaterial = await crypto.subtle.importKey(
+  const keyMaterial = await subtle.importKey(
     'raw',
     enc.encode(password),
     { name: 'PBKDF2' },

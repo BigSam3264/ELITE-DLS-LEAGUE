@@ -538,6 +538,19 @@ export async function signInAdminWithGoogle(): Promise<AccountAuthResult> {
     if (message.includes('popup-closed-by-user')) {
       return { ok: false, error: 'Sign-in popup was closed before completing.' };
     }
+    if (message.includes('popup-blocked')) {
+      return {
+        ok: false,
+        error: 'Your browser blocked the sign-in popup. Please allow popups and try again.',
+      };
+    }
+    if (message.includes('unauthorized-domain')) {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      return {
+        ok: false,
+        error: `Google Admin Sign-In needs "${host}" added to Authorized Domains in Firebase Console (Authentication → Settings → Authorized domains).`,
+      };
+    }
     return { ok: false, error: 'Could not complete Google Sign-In. Please try again.' };
   }
 }
