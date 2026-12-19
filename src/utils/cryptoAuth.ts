@@ -91,3 +91,29 @@ export async function isAdminAccessKey(input: string): Promise<boolean> {
   const digest = await sha256Hex(trimmed);
   return digest === ADMIN_KEY_SHA256;
 }
+
+export function normalizeRecoveryHandle(raw: string): string {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return '';
+  if (trimmed.includes('@') && trimmed.includes('.')) {
+    return trimmed.replace(/\s+/g, '');
+  }
+  return trimmed.replace(/[\s\-()@]/g, '');
+}
+
+export function normalizeRecoveryFormation(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\s+/g, '');
+}
+
+export async function hashRecoveryAnswer(
+  usernameKey: string,
+  kind: 'handle' | 'formation',
+  rawValue: string
+): Promise<string> {
+  const normalized =
+    kind === 'handle'
+      ? normalizeRecoveryHandle(rawValue)
+      : normalizeRecoveryFormation(rawValue);
+  return sha256Hex(`${usernameKey}:${kind}:${normalized}`);
+}
+

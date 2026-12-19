@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   query,
@@ -10,6 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { signInWithPopup, signOut as firebaseSignOut } from 'firebase/auth';
@@ -25,13 +27,17 @@ import type { AppealRecord, AuthSession, Match, RegisteredTeam } from '../types/
 import {
   generateSaltHex,
   hashPasswordPBKDF2,
+  hashRecoveryAnswer,
   isValidUsernameKey,
+  normalizeRecoveryFormation,
+  normalizeRecoveryHandle,
   normalizeUsername,
   PASSWORD_ALGO,
   verifyPasswordPBKDF2,
 } from '../utils/cryptoAuth';
 
 const ACCOUNTS_COL = 'accounts';
+const ACCOUNT_RECOVERY_COL = 'accountRecovery';
 const TEAMS_COL = 'teams';
 const LOGO_CLAIMS_COL = 'logoClaims';
 const MATCHES_COL = 'matches';
@@ -42,6 +48,16 @@ const LEAGUE_SETTINGS_ID = 'league';
 export interface AccountAuthResult {
   ok: boolean;
   session?: AuthSession;
+  error?: string;
+}
+
+export interface RecoveryVerifyResult {
+  ok: boolean;
+  usernameKey?: string;
+  proofHash?: string;
+  verifiedVia?: 'handle' | 'formation';
+  reason?: 'not_found' | 'mismatch' | 'no_team' | 'invalid';
+  hasTeam?: boolean;
   error?: string;
 }
 
@@ -108,7 +124,8 @@ function cleanMatchPayload(match: Match): Record<string, unknown> {
 export async function signUpWithUsername(
   rawUsername: string,
   password: string,
-  displayNameInput: string
+  displayNameInput: string,
+  recoveryHandleInput?: string
 ): Promise<AccountAuthResult> {
   const usernameKey = normalizeUsername(rawUsername);
   if (!isValidUsernameKey(usernameKey)) {
@@ -132,9 +149,15 @@ export async function signUpWithUsername(
   }
 
   const displayName = (displayNameInput.trim() || rawUsername.trim()).slice(0, 45);
+  const normalizedHandle = normalizeRecoveryHandle(recoveryHandleInput ?? '');
+  const hasRecoveryHandle = normalizedHandle.length >= 3;
   const saltHex = generateSaltHex();
   const passwordHash = await hashPasswordPBKDF2(password, saltHex);
+  const handleHash = hasRecoveryHandle
+    ? await hashRecoveryAnswer(usernameKey, 'handle', recoveryHandleInput ?? '')
+    : null;
   const accountRef = doc(db, ACCOUNTS_COL, usernameKey);
+  const recoveryRef = doc(db, ACCOUNT_RECOVERY_COL, usernameKey);
 
   try {
     await runTransaction(db, async (tx) => {
@@ -149,9 +172,17 @@ export async function signUpWithUsername(
         passwordSalt: saltHex,
         passwordAlgo: PASSWORD_ALGO,
         role: 'user',
+        hasRecoverySetup: hasRecoveryHandle,
         createdAt: serverTimestamp(),
         lastLoginAt: serverTimestamp(),
       });
+      if (handleHash) {
+        tx.set(recoveryRef, {
+          usernameKey,
+          handleHash,
+          updatedAt: serverTimestamp(),
+        });
+      }
     });
 
     return {
@@ -237,6 +268,244 @@ export async function logInWithUsername(
   }
 }
 
+async function syncTeamRecoveryHashes(team: RegisteredTeam): Promise<void> {
+  if (!team.ownerUsername || team.ownerUsername === 'league_admin') return;
+  if (!isValidUsernameKey(team.ownerUsername)) return;
+
+  const accountRef = doc(db, ACCOUNTS_COL, team.ownerUsername);
+  const recoveryRef = doc(db, ACCOUNT_RECOVERY_COL, team.ownerUsername);
+  const handleNormalized = normalizeRecoveryHandle(team.contact);
+  const formationNormalized = normalizeRecoveryFormation(team.formation);
+  if (!handleNormalized && !formationNormalized) return;
+
+  const handleHash = handleNormalized
+    ? await hashRecoveryAnswer(team.ownerUsername, 'handle', team.contact)
+    : null;
+  const formationHash = formationNormalized
+    ? await hashRecoveryAnswer(team.ownerUsername, 'formation', team.formation)
+    : null;
+
+  try {
+    const accountSnap = await getDoc(accountRef);
+    if (!accountSnap.exists()) return;
+    const accountData = accountSnap.data() as { hasRecoverySetup?: boolean };
+
+    if (!accountData.hasRecoverySetup) {
+      const payload: Record<string, unknown> = {
+        usernameKey: team.ownerUsername,
+        teamId: team.id,
+        updatedAt: serverTimestamp(),
+      };
+      if (handleHash) payload.handleHash = handleHash;
+      if (formationHash) payload.formationHash = formationHash;
+      await setDoc(recoveryRef, payload);
+      await updateDoc(accountRef, {
+        hasRecoverySetup: true,
+        lastLoginAt: serverTimestamp(),
+      }).catch(() => {});
+    } else if (formationHash) {
+      // Fill in formationHash if missing (existing handleHash remains locked)
+      await updateDoc(recoveryRef, {
+        teamId: team.id,
+        formationHash,
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+  } catch {
+    // Best-effort sync; never block team registration
+  }
+}
+
+export async function verifyPasswordResetAnswer(
+  rawUsername: string,
+  kind: 'handle' | 'formation',
+  rawAnswer: string
+): Promise<RecoveryVerifyResult> {
+  const usernameKey = normalizeUsername(rawUsername);
+  if (!isValidUsernameKey(usernameKey)) {
+    return {
+      ok: false,
+      reason: 'invalid',
+      error: 'Enter a valid username (3–24 letters, numbers, underscores, or hyphens).',
+    };
+  }
+  if (usernameKey === 'league_admin') {
+    return {
+      ok: false,
+      reason: 'invalid',
+      error: 'League Admin signs in with Google Admin Sign-In and cannot reset here.',
+    };
+  }
+
+  const normalizedAnswer =
+    kind === 'handle'
+      ? normalizeRecoveryHandle(rawAnswer)
+      : normalizeRecoveryFormation(rawAnswer);
+
+  if (normalizedAnswer.length < 2) {
+    return {
+      ok: false,
+      reason: 'invalid',
+      error:
+        kind === 'handle'
+          ? 'Enter the email address or WhatsApp handle linked to your account.'
+          : 'Select or enter your preferred team formation.',
+    };
+  }
+
+  const accountRef = doc(db, ACCOUNTS_COL, usernameKey);
+  const accountSnap = await getDoc(accountRef);
+  if (!accountSnap.exists()) {
+    return {
+      ok: false,
+      reason: 'not_found',
+      error: `No account found for "@${usernameKey}". Switch to Sign Up to create one.`,
+    };
+  }
+
+  const teamsSnap = await getDocs(
+    query(collection(db, TEAMS_COL), where('ownerUsername', '==', usernameKey), limit(1))
+  );
+  const teamDoc = teamsSnap.empty ? null : (teamsSnap.docs[0].data() as RegisteredTeam);
+  const hasTeam = Boolean(teamDoc);
+
+  if (kind === 'formation' && !hasTeam) {
+    return {
+      ok: false,
+      reason: 'no_team',
+      hasTeam: false,
+      error:
+        'No registered team was found for this username yet, so no preferred formation is on file. Try your sign-up email/WhatsApp handle or contact the league admin.',
+    };
+  }
+
+  const proofHash = await hashRecoveryAnswer(usernameKey, kind, rawAnswer);
+
+  // First try validating directly against the non-readable /accountRecovery doc via Firestore rules
+  try {
+    await updateDoc(accountRef, {
+      resetProof: proofHash,
+      lastLoginAt: serverTimestamp(),
+    });
+    return {
+      ok: true,
+      usernameKey,
+      proofHash,
+      verifiedVia: kind,
+      hasTeam,
+    };
+  } catch {
+    // Either answer did not match or legacy team predates /accountRecovery
+  }
+
+  // Legacy team fallback: seed /accountRecovery once if team matches, then re-verify in rules
+  if (teamDoc) {
+    const teamMatches =
+      kind === 'handle'
+        ? normalizeRecoveryHandle(teamDoc.contact) === normalizedAnswer
+        : normalizeRecoveryFormation(teamDoc.formation) === normalizedAnswer;
+
+    if (teamMatches) {
+      try {
+        const handleHash = await hashRecoveryAnswer(usernameKey, 'handle', teamDoc.contact);
+        const formationHash = await hashRecoveryAnswer(
+          usernameKey,
+          'formation',
+          teamDoc.formation
+        );
+        await setDoc(doc(db, ACCOUNT_RECOVERY_COL, usernameKey), {
+          usernameKey,
+          teamId: teamDoc.id,
+          handleHash,
+          formationHash,
+          updatedAt: serverTimestamp(),
+        });
+        await updateDoc(accountRef, {
+          hasRecoverySetup: true,
+          resetProof: proofHash,
+          lastLoginAt: serverTimestamp(),
+        });
+        return {
+          ok: true,
+          usernameKey,
+          proofHash,
+          verifiedVia: kind,
+          hasTeam: true,
+        };
+      } catch {
+        // Recovery doc already existed with a different locked value
+      }
+    }
+  }
+
+  return {
+    ok: false,
+    reason: 'mismatch',
+    hasTeam,
+    error:
+      kind === 'handle'
+        ? `That email or WhatsApp handle does not match our record for "@${usernameKey}". Answer your backup security question below.`
+        : `That preferred formation does not match our record for "@${usernameKey}". Please double-check and try again, or contact the league admin.`,
+  };
+}
+
+export async function resetPasswordWithVerifiedProof(
+  usernameKey: string,
+  proofHash: string,
+  newPassword: string
+): Promise<AccountAuthResult> {
+  if (!isValidUsernameKey(usernameKey) || !/^[a-f0-9]{64}$/.test(proofHash)) {
+    return {
+      ok: false,
+      error: 'Verification expired. Please verify your security question again.',
+    };
+  }
+  if (newPassword.length < 6) {
+    return {
+      ok: false,
+      error: 'New password must be at least 6 characters long.',
+    };
+  }
+
+  const saltHex = generateSaltHex();
+  const passwordHash = await hashPasswordPBKDF2(newPassword, saltHex);
+  const accountRef = doc(db, ACCOUNTS_COL, usernameKey);
+
+  try {
+    await updateDoc(accountRef, {
+      passwordHash,
+      passwordSalt: saltHex,
+      passwordAlgo: PASSWORD_ALGO,
+      resetProof: proofHash,
+      lastLoginAt: serverTimestamp(),
+    });
+
+    const snap = await getDoc(accountRef);
+    const data = snap.exists()
+      ? (snap.data() as { usernameKey: string; displayName?: string })
+      : { usernameKey, displayName: usernameKey };
+
+    return {
+      ok: true,
+      session: {
+        username: data.usernameKey,
+        usernameKey: data.usernameKey,
+        displayName: data.displayName || data.usernameKey,
+        email: '',
+        role: 'user',
+        authMethod: 'password',
+        signedInAt: new Date().toISOString(),
+      },
+    };
+  } catch (err) {
+    console.error('Password reset failed:', err);
+    return {
+      ok: false,
+      error: 'Could not update your password. Please re-verify your security question and try again.',
+    };
+  }
+}
+
 export async function signInAdminWithGoogle(): Promise<AccountAuthResult> {
   try {
     const result = await signInWithPopup(auth, googleProvider);
@@ -315,6 +584,7 @@ export async function saveTeamWithLogoLock(
 
       tx.set(teamRef, cleanTeamPayload(team));
     });
+    void syncTeamRecoveryHashes(team);
     return { ok: true };
   } catch (err) {
     if (err instanceof Error && err.message === 'LOGO_TAKEN') {

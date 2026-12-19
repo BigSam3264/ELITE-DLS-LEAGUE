@@ -56,7 +56,9 @@ service cloud.firestore {
           'passwordAlgo',
           'role',
           'createdAt',
-          'lastLoginAt'
+          'lastLoginAt',
+          'resetProof',
+          'hasRecoverySetup'
         ])
         && isValidUsername(data.usernameKey)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 45
@@ -65,7 +67,30 @@ service cloud.firestore {
         && data.passwordAlgo == 'PBKDF2-SHA256-100k'
         && data.role == 'user'
         && data.createdAt is timestamp
-        && data.lastLoginAt is timestamp;
+        && data.lastLoginAt is timestamp
+        && (!('resetProof' in data) || (data.resetProof is string && data.resetProof.size() == 64 && data.resetProof.matches('^[a-f0-9]{64}$')))
+        && (!('hasRecoverySetup' in data) || data.hasRecoverySetup is bool);
+    }
+
+    function isValidAccountRecovery(data) {
+      return data.keys().hasAll(['usernameKey', 'updatedAt'])
+        && data.keys().hasOnly(['usernameKey', 'teamId', 'handleHash', 'formationHash', 'updatedAt'])
+        && isValidUsername(data.usernameKey)
+        && data.updatedAt is timestamp
+        && (!('teamId' in data) || isValidId(data.teamId))
+        && (!('handleHash' in data) || (data.handleHash is string && data.handleHash.size() == 64 && data.handleHash.matches('^[a-f0-9]{64}$')))
+        && (!('formationHash' in data) || (data.formationHash is string && data.formationHash.size() == 64 && data.formationHash.matches('^[a-f0-9]{64}$')))
+        && (('handleHash' in data) || ('formationHash' in data));
+    }
+
+    function hasValidRecoveryProof(usernameKey, data) {
+      let recoveryPath = /databases/$(database)/documents/accountRecovery/$(usernameKey);
+      return ('resetProof' in data)
+        && exists(recoveryPath)
+        && (
+          (('handleHash' in get(recoveryPath).data) && data.resetProof == get(recoveryPath).data.handleHash)
+          || (('formationHash' in get(recoveryPath).data) && data.resetProof == get(recoveryPath).data.formationHash)
+        );
     }
 
     function isValidTeam(data) {
@@ -248,7 +273,7 @@ service cloud.firestore {
         && (
           isAdmin()
           || (
-            incoming().diff(existing()).affectedKeys().hasOnly(['lastLoginAt', 'displayName'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastLoginAt', 'displayName', 'hasRecoverySetup'])
             && incoming().usernameKey == existing().usernameKey
             && incoming().passwordHash == existing().passwordHash
             && incoming().passwordSalt == existing().passwordSalt
@@ -256,6 +281,63 @@ service cloud.firestore {
             && incoming().role == existing().role
             && incoming().createdAt == existing().createdAt
             && incoming().lastLoginAt == request.time
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['resetProof', 'lastLoginAt'])
+            && incoming().usernameKey == existing().usernameKey
+            && incoming().passwordHash == existing().passwordHash
+            && incoming().passwordSalt == existing().passwordSalt
+            && incoming().passwordAlgo == existing().passwordAlgo
+            && incoming().role == existing().role
+            && incoming().createdAt == existing().createdAt
+            && incoming().lastLoginAt == request.time
+            && hasValidRecoveryProof(usernameKey, incoming())
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly(['passwordHash', 'passwordSalt', 'passwordAlgo', 'resetProof', 'lastLoginAt'])
+            && incoming().usernameKey == existing().usernameKey
+            && incoming().displayName == existing().displayName
+            && incoming().role == existing().role
+            && incoming().createdAt == existing().createdAt
+            && incoming().lastLoginAt == request.time
+            && hasValidRecoveryProof(usernameKey, incoming())
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Non-readable recovery question hashes for verified self-service password reset
+    match /accountRecovery/{usernameKey} {
+      allow get: if isAdmin();
+      allow list: if false;
+      allow create: if isValidUsername(usernameKey)
+        && isValidAccountRecovery(incoming())
+        && incoming().usernameKey == usernameKey
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/accounts/$(usernameKey))
+        && (
+          !('teamId' in incoming())
+          || (
+            exists(/databases/$(database)/documents/teams/$(incoming().teamId))
+            && get(/databases/$(database)/documents/teams/$(incoming().teamId)).data.ownerUsername == usernameKey
+          )
+        );
+      allow update: if isValidUsername(usernameKey)
+        && isValidAccountRecovery(incoming())
+        && (
+          isAdmin()
+          || (
+            incoming().usernameKey == existing().usernameKey
+            && incoming().updatedAt == request.time
+            && (!('handleHash' in existing()) || incoming().handleHash == existing().handleHash)
+            && (!('formationHash' in existing()) || incoming().formationHash == existing().formationHash)
+            && (
+              !('teamId' in incoming())
+              || (
+                exists(/databases/$(database)/documents/teams/$(incoming().teamId))
+                && get(/databases/$(database)/documents/teams/$(incoming().teamId)).data.ownerUsername == usernameKey
+              )
+            )
           )
         );
       allow delete: if isAdmin();

@@ -43,6 +43,15 @@
         "lastLoginAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "resetProof": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "hasRecoverySetup": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -55,6 +64,42 @@
         "createdAt",
         "lastLoginAt"
       ]
+    },
+    "AccountRecovery": {
+      "title": "AccountRecovery",
+      "description": "Non-readable SHA-256 hashes of recovery handle and preferred formation for self-service password resets.",
+      "type": "object",
+      "properties": {
+        "usernameKey": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[a-z0-9_-]+$"
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "handleHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "formationHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["usernameKey", "updatedAt"]
     },
     "Team": {
       "title": "Team",
@@ -132,6 +177,7 @@
         "deadlineAt": { "type": "string", "minLength": 10, "maxLength": 40 },
         "autoDraw": { "type": "boolean" },
         "resultUploadedByAdmin": { "type": "boolean" },
+        "postedByAdmin": { "type": "boolean" },
         "events": { "type": "array" }
       },
       "required": [
@@ -183,6 +229,10 @@
     "/accounts/{usernameKey}": {
       "schema": { "$ref": "#/entities/Account" },
       "description": "Unique username accounts storing salted PBKDF2-SHA256 password hashes."
+    },
+    "/accountRecovery/{usernameKey}": {
+      "schema": { "$ref": "#/entities/AccountRecovery" },
+      "description": "Non-readable recovery question hashes for verifying self-service password resets."
     },
     "/teams/{teamId}": {
       "schema": { "$ref": "#/entities/Team" },
