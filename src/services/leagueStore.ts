@@ -100,6 +100,7 @@ function cleanMatchPayload(match: Match): Record<string, unknown> {
     deadlineAt: match.deadlineAt.slice(0, 40),
     autoDraw: Boolean(match.autoDraw),
     resultUploadedByAdmin: Boolean(match.resultUploadedByAdmin),
+    postedByAdmin: Boolean(match.postedByAdmin),
     events: cleanEvents,
   };
 }

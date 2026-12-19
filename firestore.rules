@@ -171,6 +171,7 @@ service cloud.firestore {
           'deadlineAt',
           'autoDraw',
           'resultUploadedByAdmin',
+          'postedByAdmin',
           'events'
         ])
         && isValidId(data.id)
@@ -190,6 +191,7 @@ service cloud.firestore {
         && data.deadlineAt is string && data.deadlineAt.size() >= 10 && data.deadlineAt.size() <= 40
         && (!('autoDraw' in data) || data.autoDraw is bool)
         && (!('resultUploadedByAdmin' in data) || data.resultUploadedByAdmin is bool)
+        && (!('postedByAdmin' in data) || data.postedByAdmin is bool)
         && data.events is list && data.events.size() <= 60
         && (data.events.size() == 0 || data.events[0] is map);
     }

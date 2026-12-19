@@ -103,6 +103,7 @@ export function generateLeagueSchedule(
         deadlineAt: deadlineAt.toISOString(),
         autoDraw: false,
         resultUploadedByAdmin: false,
+        postedByAdmin: false,
         events: [],
       });
     });
@@ -127,7 +128,7 @@ export function applyAutoDraws(
   const newlyAutoDrawnIds: string[] = [];
 
   const updated = matches.map((match) => {
-    if (match.status === 'final' || match.resultUploadedByAdmin) {
+    if (match.status === 'final' || match.resultUploadedByAdmin || !match.postedByAdmin) {
       return match;
     }
 

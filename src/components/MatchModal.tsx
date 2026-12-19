@@ -202,6 +202,7 @@ export function MatchModal({
       deadlineAt,
       autoDraw: false,
       resultUploadedByAdmin: status === 'final',
+      postedByAdmin: true,
       events,
     };
 

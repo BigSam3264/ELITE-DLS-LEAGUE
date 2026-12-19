@@ -218,7 +218,14 @@ export default function App() {
   const activeRingerAlerts = useMemo(() => {
     const alerts: Array<{ match: Match; stage: 1 | 2 }> = [];
     for (const match of matches) {
-      if (match.status === 'final' || match.resultUploadedByAdmin || match.autoDraw) continue;
+      if (
+        !match.postedByAdmin ||
+        match.status === 'final' ||
+        match.resultUploadedByAdmin ||
+        match.autoDraw
+      ) {
+        continue;
+      }
       const stage = evaluateRingerStage(match.deadlineAt, ringerNowMs);
       if (stage === 1 || stage === 2) {
         alerts.push({ match, stage });
@@ -269,7 +276,14 @@ export default function App() {
     let shouldRing = false;
 
     for (const match of matches) {
-      if (match.status === 'final' || match.resultUploadedByAdmin || match.autoDraw) continue;
+      if (
+        !match.postedByAdmin ||
+        match.status === 'final' ||
+        match.resultUploadedByAdmin ||
+        match.autoDraw
+      ) {
+        continue;
+      }
       const stage = evaluateRingerStage(match.deadlineAt, ringerNowMs);
       const prevStage = alertedStagesByMatch[match.id] ?? 0;
       if (stage > prevStage) {
@@ -504,6 +518,38 @@ export default function App() {
     return { ok: true };
   };
 
+  const handleTogglePostFixture = (matchId: string) => {
+    if (session?.role !== 'admin') return;
+    if (!getCountdownParts().isComplete) return;
+    const target = matches.find((m) => m.id === matchId);
+    if (!target) return;
+
+    const posting = !target.postedByAdmin;
+    const now = new Date();
+    const updated: Match = posting
+      ? {
+          ...target,
+          postedByAdmin: true,
+          releasedAt: now.toISOString(),
+          deadlineAt: new Date(now.getTime() + ONE_DAY_MS).toISOString(),
+        }
+      : {
+          ...target,
+          postedByAdmin: false,
+        };
+
+    setMatches((prev) => prev.map((m) => (m.id === matchId ? updated : m)));
+    if (!posting) {
+      setAlertedStagesByMatch((prev) => {
+        if (!(matchId in prev)) return prev;
+        const next = { ...prev };
+        delete next[matchId];
+        return next;
+      });
+    }
+    void saveMatchDoc(updated);
+  };
+
   const handleSaveMatch = (savedMatch: Match, isNew: boolean) => {
     if (session?.role !== 'admin') return;
     // Strictly block posting match fixtures/results before 12:00 AM
@@ -702,6 +748,7 @@ export default function App() {
             }}
             onSaveMatch={handleSaveMatch}
             onDeleteMatch={handleDeleteMatch}
+            onTogglePostFixture={handleTogglePostFixture}
             openUploadSignal={uploadTabSignal}
             onSubmitAppeal={handleSubmitAppeal}
             onRemoveRegisteredTeam={handleRemoveRegisteredTeam}

@@ -53,6 +53,7 @@ interface AdminDashboardPageProps {
   onEditMatch: (match: Match) => void;
   onSaveMatch: (match: Match, isNew: boolean) => void;
   onDeleteMatch: (matchId: string) => void;
+  onTogglePostFixture: (matchId: string) => void;
   openUploadSignal?: number;
   onSubmitAppeal: (
     teamId: string,
@@ -86,6 +87,7 @@ export function AdminDashboardPage({
   onEditMatch,
   onSaveMatch,
   onDeleteMatch,
+  onTogglePostFixture,
   openUploadSignal = 0,
   onSubmitAppeal,
   onRemoveRegisteredTeam,
@@ -863,33 +865,50 @@ export function AdminDashboardPage({
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 sm:w-[270px] sm:justify-end">
+                      <div className="flex flex-wrap items-center justify-between gap-2 sm:w-[320px] sm:justify-end">
                         <span
                           className={`font-mono-num text-[11px] font-medium ${
                             match.autoDraw
                               ? 'text-[var(--color-gold)]'
                               : match.status === 'final'
                                 ? 'text-[var(--color-pitch)]'
-                                : (alertedStagesByMatch[match.id] ?? 0) === 2
-                                  ? 'text-[var(--color-live)]'
-                                  : (alertedStagesByMatch[match.id] ?? 0) === 1
-                                    ? 'text-[var(--color-gold)]'
-                                    : 'text-[var(--color-ink-muted)]'
+                                : !match.postedByAdmin
+                                  ? 'text-[var(--color-ink-subtle)]'
+                                  : (alertedStagesByMatch[match.id] ?? 0) === 2
+                                    ? 'text-[var(--color-live)]'
+                                    : (alertedStagesByMatch[match.id] ?? 0) === 1
+                                      ? 'text-[var(--color-gold)]'
+                                      : 'text-[var(--color-ink-muted)]'
                           }`}
                         >
                           {match.autoDraw
                             ? 'Auto-Draw (1pt each)'
                             : match.status === 'final'
                               ? 'Result Uploaded'
-                              : `${formatFixtureWindow(match.releasedAt, match.deadlineAt, nowMs)}${
-                                  (alertedStagesByMatch[match.id] ?? 0) > 0
-                                    ? ` · Alert ${alertedStagesByMatch[match.id]}/2`
-                                    : ''
-                                }`}
+                              : !match.postedByAdmin
+                                ? 'Hidden Draft · Not Posted'
+                                : `${formatFixtureWindow(match.releasedAt, match.deadlineAt, nowMs)}${
+                                    (alertedStagesByMatch[match.id] ?? 0) > 0
+                                      ? ` · Alert ${alertedStagesByMatch[match.id]}/2`
+                                      : ''
+                                  }`}
                         </span>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           {match.status !== 'final' && (
+                            <button
+                              type="button"
+                              onClick={() => onTogglePostFixture(match.id)}
+                              className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                                match.postedByAdmin
+                                  ? 'border-[var(--color-pitch)]/50 bg-[var(--color-pitch-soft)] text-[var(--color-pitch)] hover:bg-[var(--color-pitch)] hover:text-[#0A0E0C]'
+                                  : 'border-[var(--color-gold)] bg-[var(--color-gold)] text-[#0A0E0C] hover:bg-[var(--color-gold-hover)]'
+                              }`}
+                            >
+                              {match.postedByAdmin ? 'Posted · Hide' : 'Post Fixture'}
+                            </button>
+                          )}
+                          {match.status !== 'final' && match.postedByAdmin && (
                             <button
                               type="button"
                               onClick={() => onSimulateAutoDraw(match.id)}

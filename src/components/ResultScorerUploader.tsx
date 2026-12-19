@@ -264,6 +264,7 @@ export function ResultScorerUploader({
         new Date(releasedDate.getTime() + 24 * 60 * 60 * 1000).toISOString(),
       autoDraw: false,
       resultUploadedByAdmin: status === 'final',
+      postedByAdmin: true,
       events,
     };
 

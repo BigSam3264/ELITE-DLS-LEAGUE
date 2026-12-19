@@ -50,6 +50,7 @@ export interface Match {
   deadlineAt: string; // ISO timestamp (+24 hours from releasedAt)
   autoDraw?: boolean;
   resultUploadedByAdmin?: boolean;
+  postedByAdmin?: boolean;
   events: GoalEvent[];
 }
 

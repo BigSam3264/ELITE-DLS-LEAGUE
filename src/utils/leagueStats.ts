@@ -1,5 +1,5 @@
 import type { Match, RegisteredTeam } from '../types/league';
-import { computeStandings, formatMatchDate } from './standings';
+import { computeStandings } from './standings';
 
 export interface ScorerStat {
   player: string;
@@ -162,11 +162,10 @@ export function buildLeagueShareSummary(
   teams: RegisteredTeam[],
   matches: Match[]
 ): string {
-  const teamsById = new Map(teams.map((t) => [t.id, t]));
-  const standings = computeStandings(teams, matches, {}, true);
-  const nextTwo = getNextFixtures(matches, 2);
-  const topScorer = computeTopScorers(matches, teams, true)[0];
-  const topAssist = computeTopAssists(matches, teams, true)[0];
+  const postedMatches = matches.filter((m) => m.postedByAdmin || m.status === 'final');
+  const standings = computeStandings(teams, postedMatches, {}, true);
+  const topScorer = computeTopScorers(postedMatches, teams, true)[0];
+  const topAssist = computeTopAssists(postedMatches, teams, true)[0];
 
   const lines: string[] = [
     'ELITE DREAM LEAGUE SOCCER — UPDATE',
@@ -188,16 +187,6 @@ export function buildLeagueShareSummary(
     lines.push('LEADERS:');
     if (topScorer) lines.push(`Top Scorer: ${topScorer.player} (${topScorer.goals} goals)`);
     if (topAssist) lines.push(`Top Assist: ${topAssist.player} (${topAssist.assists} assists)`);
-    lines.push('');
-  }
-
-  if (nextTwo.length > 0) {
-    lines.push('NEXT FIXTURES:');
-    nextTwo.forEach((m) => {
-      const h = teamsById.get(m.homeTeamId)?.teamName ?? 'TBD';
-      const a = teamsById.get(m.awayTeamId)?.teamName ?? 'TBD';
-      lines.push(`R${m.round} MD${m.matchday} (${formatMatchDate(m.date)}): ${h} vs ${a}`);
-    });
   }
 
   return lines.join('\n').trim();

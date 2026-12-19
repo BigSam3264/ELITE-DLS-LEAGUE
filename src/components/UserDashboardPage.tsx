@@ -9,9 +9,8 @@ import {
   computeTopScorers,
   getActiveRound,
   getCompletedResults,
-  getNextFixtures,
 } from '../utils/leagueStats';
-import { formatFixtureWindow, isMatchDropped } from '../utils/scheduler';
+import { formatFixtureWindow } from '../utils/scheduler';
 import { computeStandings, formatMatchDate, getGoalDifferenceLabel } from '../utils/standings';
 import { RulesAndRegulationsSection } from './RulesAndRegulations';
 import { TeamCrest } from './TeamCrest';
@@ -40,17 +39,22 @@ export function UserDashboardPage({
   const [copied, setCopied] = useState(false);
 
   const teamsById = new Map(teams.map((t) => [t.id, t]));
-  const activeRound = getActiveRound(matches);
-  const nextTwoFixtures = getNextFixtures(matches, 2);
-  const completedResults = getCompletedResults(matches);
-  const liveMatches = matches.filter((m) => m.status === 'live');
-  const matchday1 = matches.find((m) => m.matchday === 1) ?? null;
+  // Users can ONLY see fixtures that the admin has explicitly posted
+  const postedMatches = matches.filter(
+    (m) => m.postedByAdmin === true && teamsById.has(m.homeTeamId) && teamsById.has(m.awayTeamId)
+  );
+  const postedOpenFixtures = postedMatches
+    .filter((m) => m.status !== 'final')
+    .sort((a, b) => a.matchday - b.matchday);
+  const activeRound = getActiveRound(postedMatches);
+  const completedResults = getCompletedResults(postedMatches);
+  const liveMatches = postedMatches.filter((m) => m.status === 'live');
 
-  const standings = computeStandings(teams, matches, appealsByTeam, true);
-  const topScorers = computeTopScorers(matches, teams, true);
-  const topAssists = computeTopAssists(matches, teams, true);
-  const highestScoringTeams = computeHighestScoringTeams(matches, teams, true);
-  const cleanSheets = computeCleanSheets(matches, teams);
+  const standings = computeStandings(teams, postedMatches, appealsByTeam, true);
+  const topScorers = computeTopScorers(postedMatches, teams, true);
+  const topAssists = computeTopAssists(postedMatches, teams, true);
+  const highestScoringTeams = computeHighestScoringTeams(postedMatches, teams, true);
+  const cleanSheets = computeCleanSheets(postedMatches, teams);
 
   const topScorer = topScorers[0] ?? null;
   const topAssist = topAssists[0] ?? null;
@@ -58,7 +62,7 @@ export function UserDashboardPage({
   const topCleanSheet = cleanSheets.find((c) => c.cleanSheets > 0) ?? null;
 
   const handleCopySummary = async () => {
-    const text = buildLeagueShareSummary(teams, matches);
+    const text = buildLeagueShareSummary(teams, postedMatches);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
@@ -98,7 +102,7 @@ export function UserDashboardPage({
             </span>
           </div>
           <h2 className="font-display mt-1.5 text-4xl font-bold tracking-tight text-white sm:text-5xl">
-            Matchday 1 &amp; League Table
+            League Hub &amp; Table
           </h2>
           <p className="mt-1.5 text-sm text-[var(--color-ink-muted)]">
             Signed in as {session.displayName}. One match per day — fixtures without an uploaded
@@ -168,7 +172,7 @@ export function UserDashboardPage({
         if (!myTeam) return null;
         const myStanding = standings.find((r) => r.team.id === myTeam.id);
         const myPosition = standings.findIndex((r) => r.team.id === myTeam.id) + 1;
-        const myHistory = matches
+        const myHistory = postedMatches
           .filter(
             (m) =>
               (m.homeTeamId === myTeam.id || m.awayTeamId === myTeam.id) &&
@@ -265,125 +269,69 @@ export function UserDashboardPage({
         );
       })()}
 
-      {/* Matchday 1 Highlight */}
-      {matchday1 && (
-        <section className="mt-8 rounded-xl border border-[var(--color-gold-line)] bg-gradient-to-br from-[#121D19] via-[#0B1210] to-[#1A1508] p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3 text-xs">
-            <span className="font-semibold text-[var(--color-gold)]">
-              Matchday 1 · Round {matchday1.round} · {formatMatchDate(matchday1.date)}
-            </span>
-            <span className="font-mono-num text-[var(--color-ink-muted)]">
-              {matchday1.status === 'final'
-                ? matchday1.autoDraw
-                  ? 'Auto-Draw (0–0 · 1 pt each)'
-                  : 'Full Time'
-                : matchday1.status === 'live'
-                  ? `Live · ${matchday1.minute}'`
-                  : formatFixtureWindow(matchday1.releasedAt, matchday1.deadlineAt, nowMs)}
-            </span>
-          </div>
-
-          {(() => {
-            const home = teamsById.get(matchday1.homeTeamId);
-            const away = teamsById.get(matchday1.awayTeamId);
-            if (!home || !away) return null;
-            return (
-              <div className="my-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
-                <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-                  <TeamCrest team={home} size="lg" />
-                  <span className="w-full truncate text-xs font-bold text-white sm:text-base">
-                    {home.teamName}
-                  </span>
-                </div>
-                <div className="px-1 text-center">
-                  <div className="font-display font-mono-num text-3xl font-bold text-white sm:text-5xl">
-                    {matchday1.status === 'scheduled'
-                      ? 'vs'
-                      : `${matchday1.homeScore}–${matchday1.awayScore}`}
-                  </div>
-                  <p className="mt-1 max-w-[140px] truncate text-[11px] text-[var(--color-ink-muted)] sm:max-w-none sm:text-xs">
-                    {matchday1.kickoff} · {matchday1.venue}
-                  </p>
-                </div>
-                <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-                  <TeamCrest team={away} size="lg" />
-                  <span className="w-full truncate text-xs font-bold text-white sm:text-base">
-                    {away.teamName}
-                  </span>
-                </div>
-              </div>
-            );
-          })()}
-        </section>
-      )}
-
-      {/* Next 2 Fixtures */}
-      <section className="mt-12">
+      {/* Official Posted Matchday Fixtures (hidden until Admin posts them) */}
+      <section className="mt-10">
         <div className="border-b border-[var(--color-line)] pb-3">
           <h3 className="font-display text-3xl font-bold tracking-tight text-white">
-            Next 2 Fixtures
+            Posted Matchday Fixtures
           </h3>
           <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">
-            One match per day · No repeated opponents within the same round
+            One match per day · Fixtures appear here only once posted by the league admin
           </p>
         </div>
 
-        {nextTwoFixtures.length === 0 ? (
-          <div className="mt-5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-6 text-sm text-[var(--color-ink-muted)]">
-            {teams.length < 2
-              ? 'Waiting for at least 2 teams to register before Matchday 1 fixtures are generated.'
-              : 'All scheduled fixtures for Rounds 1 and 2 have finished.'}
+        {postedOpenFixtures.length === 0 ? (
+          <div className="mt-5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-6 text-center text-sm text-[var(--color-ink-muted)]">
+            No matchday fixture has been posted by the admin yet. Check back once the admin posts
+            today&apos;s match.
           </div>
         ) : (
-          <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2">
-            {nextTwoFixtures.map((match) => {
-              const home = teamsById.get(match.homeTeamId);
-              const away = teamsById.get(match.awayTeamId);
+          <div className="mt-5 space-y-5">
+            {postedOpenFixtures.map((fixture) => {
+              const home = teamsById.get(fixture.homeTeamId);
+              const away = teamsById.get(fixture.awayTeamId);
               if (!home || !away) return null;
 
               return (
                 <article
-                  key={match.id}
-                  className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-5"
+                  key={fixture.id}
+                  className="rounded-xl border border-[var(--color-gold-line)] bg-gradient-to-br from-[#121D19] via-[#0B1210] to-[#1A1508] p-6"
                 >
-                  <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3 text-xs">
                     <span className="font-semibold text-[var(--color-gold)]">
-                      Round {match.round} · Matchday {match.matchday}
+                      Matchday {fixture.matchday} · Round {fixture.round} ·{' '}
+                      {formatMatchDate(fixture.date)}
                     </span>
                     <span className="font-mono-num text-[var(--color-ink-muted)]">
-                      {formatMatchDate(match.date)} · {match.kickoff}
+                      {fixture.status === 'live'
+                        ? `Live · ${fixture.minute}'`
+                        : formatFixtureWindow(fixture.releasedAt, fixture.deadlineAt, nowMs)}
                     </span>
                   </div>
 
                   <div className="my-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
                     <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-                      <TeamCrest team={home} size="md" />
-                      <span className="w-full truncate text-xs font-semibold text-white sm:text-sm">
+                      <TeamCrest team={home} size="lg" />
+                      <span className="w-full truncate text-xs font-bold text-white sm:text-base">
                         {home.teamName}
                       </span>
                     </div>
-                    <span className="font-display text-lg font-bold text-[var(--color-ink-subtle)] sm:text-xl">
-                      vs
-                    </span>
+                    <div className="px-1 text-center">
+                      <div className="font-display font-mono-num text-3xl font-bold text-white sm:text-5xl">
+                        {fixture.status === 'scheduled'
+                          ? 'vs'
+                          : `${fixture.homeScore}–${fixture.awayScore}`}
+                      </div>
+                      <p className="mt-1 max-w-[140px] truncate text-[11px] text-[var(--color-ink-muted)] sm:max-w-none sm:text-xs">
+                        {fixture.kickoff} · {fixture.venue}
+                      </p>
+                    </div>
                     <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-                      <TeamCrest team={away} size="md" />
-                      <span className="w-full truncate text-xs font-semibold text-white sm:text-sm">
+                      <TeamCrest team={away} size="lg" />
+                      <span className="w-full truncate text-xs font-bold text-white sm:text-base">
                         {away.teamName}
                       </span>
                     </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 border-t border-[var(--color-line)] pt-3 text-xs text-[var(--color-ink-muted)]">
-                    <span className="truncate">
-                      {isMatchDropped(match, nowMs) ? 'Today · Active' : 'Upcoming'} · {match.venue}
-                    </span>
-                    <span
-                      className={`font-mono-num shrink-0 ${
-                        isMatchDropped(match, nowMs) ? 'text-[var(--color-gold)]' : ''
-                      }`}
-                    >
-                      {formatFixtureWindow(match.releasedAt, match.deadlineAt, nowMs)}
-                    </span>
                   </div>
                 </article>
               );
