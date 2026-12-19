@@ -17,7 +17,6 @@ import {
   saveAppealDoc,
   saveMatchDoc,
   saveTeamWithLogoLock,
-  setLeagueReleasedDoc,
   signOutFirebaseIfActive,
   subscribeLeagueData,
 } from './services/leagueStore';
@@ -77,7 +76,6 @@ export default function App() {
   const [teams, setTeams] = useState<RegisteredTeam[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [appeals, setAppeals] = useState<AppealRecord[]>([]);
-  const [leagueReleasedManually, setLeagueReleasedManually] = useState<boolean>(false);
   const [syncError, setSyncError] = useState<string>('');
   const [teamsLoaded, setTeamsLoaded] = useState(false);
   const [matchesLoaded, setMatchesLoaded] = useState(false);
@@ -146,8 +144,8 @@ export default function App() {
       onAppeals: (rows) => {
         setAppeals(rows);
       },
-      onReleased: (released) => {
-        setLeagueReleasedManually(released);
+      onReleased: () => {
+        // Fixtures strictly follow the 12:00 AM countdown — early release is disabled
       },
       onSyncError: (msg) => {
         setSyncError(msg);
@@ -175,31 +173,22 @@ export default function App() {
     return counts;
   }, [appeals]);
 
-  const leagueStarted = countdownFinished || leagueReleasedManually;
+  // Strictly unlock fixtures ONLY when the 12:00 AM Sunday countdown finishes
+  const leagueStarted = countdownFinished;
 
-  // Ensure Matchday 1 schedule is automatically posted once the countdown is up (and >= 2 teams exist)
+  // Automatically generate and post Matchday 1 + Round 1 & 2 once 12:00 AM arrives (and >= 2 teams exist)
   useEffect(() => {
     if (!teamsLoaded || !matchesLoaded) return;
-    if (!leagueStarted || teams.length < 2 || matches.length > 0) return;
+    if (!countdownFinished || teams.length < 2 || matches.length > 0) return;
     if (autoPostingScheduleRef.current) return;
 
     autoPostingScheduleRef.current = true;
-    const baseDate = countdownFinished ? LEAGUE_START_DATE : new Date();
-    const anchorExact = !countdownFinished && leagueReleasedManually;
-    const nextSchedule = generateLeagueSchedule(teams, baseDate, anchorExact);
+    const nextSchedule = generateLeagueSchedule(teams, LEAGUE_START_DATE, false);
     setMatches(nextSchedule);
     void replaceScheduleMatches([], nextSchedule).finally(() => {
       autoPostingScheduleRef.current = false;
     });
-  }, [
-    teamsLoaded,
-    matchesLoaded,
-    leagueStarted,
-    countdownFinished,
-    leagueReleasedManually,
-    teams,
-    matches.length,
-  ]);
+  }, [teamsLoaded, matchesLoaded, countdownFinished, teams, matches.length]);
 
   // Automatically reveal Matchday 1 view the moment the countdown finishes for waiting users
   useEffect(() => {
@@ -353,21 +342,14 @@ export default function App() {
 
     setTeams(nextTeams);
 
-    // Auto-generate Round 1 & Round 2 rotating fixtures once >= 2 real teams have registered
-    if (!isEdit && nextTeams.length >= 2 && !leagueStarted) {
+    // Do NOT post fixtures before 12:00 AM — schedule auto-posts once countdown finishes
+    if (
+      !isEdit &&
+      nextTeams.length >= 2 &&
+      getCountdownParts().isComplete &&
+      matches.length === 0
+    ) {
       const nextSchedule = generateLeagueSchedule(nextTeams, LEAGUE_START_DATE, false);
-      setMatches(nextSchedule);
-      setAlertedStagesByMatch({});
-      void replaceScheduleMatches(
-        matches.map((m) => m.id),
-        nextSchedule
-      );
-    } else if (!isEdit && nextTeams.length >= 2 && leagueStarted && matches.length === 0) {
-      const nextSchedule = generateLeagueSchedule(
-        nextTeams,
-        countdownFinished ? LEAGUE_START_DATE : new Date(),
-        !countdownFinished && leagueReleasedManually
-      );
       setMatches(nextSchedule);
       setAlertedStagesByMatch({});
       void replaceScheduleMatches([], nextSchedule);
@@ -392,48 +374,37 @@ export default function App() {
 
     const appealsToDelete = appeals.filter((ap) => ap.teamId === id);
     const nextTeams = teams.filter((t) => t.id !== id);
-    const baseDate = leagueReleasedManually ? new Date() : LEAGUE_START_DATE;
+    const unlocked = getCountdownParts().isComplete;
     const nextSchedule =
-      nextTeams.length >= 2
-        ? generateLeagueSchedule(nextTeams, baseDate, leagueReleasedManually)
+      unlocked && nextTeams.length >= 2
+        ? generateLeagueSchedule(nextTeams, LEAGUE_START_DATE, false)
         : [];
 
     setTeams(nextTeams);
     setAppeals((prev) => prev.filter((ap) => ap.teamId !== id));
-    setMatches(nextSchedule);
-    setAlertedStagesByMatch({});
+    if (unlocked) {
+      setMatches(nextSchedule);
+      setAlertedStagesByMatch({});
+    }
     if (userTeamId === id) {
       setUserTeamId(null);
     }
 
     void removeTeamAndReleaseLogo(targetTeam, appealsToDelete);
-    void replaceScheduleMatches(
-      matches.map((m) => m.id),
-      nextSchedule
-    );
+    if (unlocked) {
+      void replaceScheduleMatches(
+        matches.map((m) => m.id),
+        nextSchedule
+      );
+    }
   };
 
   const handleRegenerateSchedule = () => {
     if (session?.role !== 'admin' || teams.length < 2) return;
-    const baseDate = leagueReleasedManually ? new Date() : LEAGUE_START_DATE;
-    const nextSchedule = generateLeagueSchedule(teams, baseDate, leagueReleasedManually);
+    if (!getCountdownParts().isComplete) return;
+    const nextSchedule = generateLeagueSchedule(teams, LEAGUE_START_DATE, false);
     setMatches(nextSchedule);
     setAlertedStagesByMatch({});
-    void replaceScheduleMatches(
-      matches.map((m) => m.id),
-      nextSchedule
-    );
-  };
-
-  const handleReleaseNow = () => {
-    if (session?.role !== 'admin' || teams.length < 2) return;
-    // Anchor exactly to NOW so Matchday 1 gets a full 24 hours before auto-draw and MD2 drops at +24h
-    const now = new Date();
-    const nextSchedule = generateLeagueSchedule(teams, now, true);
-    setLeagueReleasedManually(true);
-    setMatches(nextSchedule);
-    setAlertedStagesByMatch({});
-    void setLeagueReleasedDoc(true);
     void replaceScheduleMatches(
       matches.map((m) => m.id),
       nextSchedule
@@ -442,6 +413,7 @@ export default function App() {
 
   const handleSimulateAutoDraw = (matchId: string) => {
     if (session?.role !== 'admin') return;
+    if (!getCountdownParts().isComplete) return;
     const target = matches.find((m) => m.id === matchId);
     if (!target) return;
 
@@ -534,6 +506,8 @@ export default function App() {
 
   const handleSaveMatch = (savedMatch: Match, isNew: boolean) => {
     if (session?.role !== 'admin') return;
+    // Strictly block posting match fixtures/results before 12:00 AM
+    if (!getCountdownParts().isComplete) return;
     setMatches((prev) =>
       isNew
         ? [...prev, savedMatch]
@@ -572,7 +546,6 @@ export default function App() {
     setMatches([]);
     setAppeals([]);
     setAlertedStagesByMatch({});
-    setLeagueReleasedManually(false);
     setUserTeamId(null);
     void clearAllLeagueDataDocs(prevTeams, prevMatches, prevAppeals);
   };
@@ -706,7 +679,6 @@ export default function App() {
             matches={matches}
             appeals={appeals}
             appealsByTeam={appealsByTeam}
-            leagueReleasedManually={leagueReleasedManually}
             countdownFinished={countdownFinished}
             ringerMuted={ringerMuted}
             alertedStagesByMatch={alertedStagesByMatch}
@@ -716,14 +688,15 @@ export default function App() {
             onTestRinger={() => {
               playDoubleAlertRinger();
             }}
-            onReleaseNow={handleReleaseNow}
             onRegenerateSchedule={handleRegenerateSchedule}
             onSimulateAutoDraw={handleSimulateAutoDraw}
             onAddMatch={() => {
+              if (!getCountdownParts().isComplete) return;
               setEditingMatch(null);
               setModalOpen(true);
             }}
             onEditMatch={(m) => {
+              if (!getCountdownParts().isComplete) return;
               setEditingMatch(m);
               setModalOpen(true);
             }}
@@ -770,6 +743,7 @@ export default function App() {
             match={editingMatch}
             teams={teams}
             existingMatches={matches}
+            fixturesUnlocked={countdownFinished}
             onClose={() => setModalOpen(false)}
             onSave={handleSaveMatch}
             onDelete={handleDeleteMatch}

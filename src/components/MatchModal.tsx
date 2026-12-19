@@ -10,6 +10,7 @@ interface MatchModalProps {
   match: Match | null;
   teams: RegisteredTeam[];
   existingMatches: Match[];
+  fixturesUnlocked: boolean;
   onClose: () => void;
   onSave: (match: Match, isNew: boolean) => void;
   onDelete: (matchId: string) => void;
@@ -20,6 +21,7 @@ export function MatchModal({
   match,
   teams,
   existingMatches,
+  fixturesUnlocked,
   onClose,
   onSave,
   onDelete,
@@ -144,6 +146,10 @@ export function MatchModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!fixturesUnlocked) {
+      setError('Match fixtures and results cannot be posted until 12:00 AM.');
+      return;
+    }
     if (!homeTeamId || !awayTeamId) {
       setError('Select both home and away teams.');
       return;

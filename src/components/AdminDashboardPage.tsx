@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Eye,
+  Lock,
   LogOut,
   Plus,
   RefreshCw,
@@ -39,7 +40,6 @@ interface AdminDashboardPageProps {
   matches: Match[];
   appeals: AppealRecord[];
   appealsByTeam: Record<string, number>;
-  leagueReleasedManually: boolean;
   countdownFinished: boolean;
   ringerMuted: boolean;
   alertedStagesByMatch: Record<string, 0 | 1 | 2>;
@@ -47,7 +47,6 @@ interface AdminDashboardPageProps {
   nowMs: number;
   onToggleRingerMute: () => void;
   onTestRinger: () => void;
-  onReleaseNow: () => void;
   onRegenerateSchedule: () => void;
   onSimulateAutoDraw: (matchId: string) => void;
   onAddMatch: () => void;
@@ -74,7 +73,6 @@ export function AdminDashboardPage({
   matches,
   appeals,
   appealsByTeam,
-  leagueReleasedManually,
   countdownFinished,
   ringerMuted,
   alertedStagesByMatch,
@@ -82,7 +80,6 @@ export function AdminDashboardPage({
   nowMs,
   onToggleRingerMute,
   onTestRinger,
-  onReleaseNow,
   onRegenerateSchedule,
   onSimulateAutoDraw,
   onAddMatch,
@@ -218,7 +215,8 @@ export function AdminDashboardPage({
     );
   };
 
-  const leagueLive = countdownFinished || leagueReleasedManually;
+  // Strictly locked until 12:00 AM Sunday Dec 20 countdown finishes
+  const leagueLive = countdownFinished;
 
   return (
     <div className="mx-auto max-w-[1200px] px-4 pt-8 pb-28 sm:px-6 sm:pt-10 lg:px-8">
@@ -309,6 +307,7 @@ export function AdminDashboardPage({
         <ResultScorerUploader
           teams={teams}
           matches={matches}
+          fixturesUnlocked={leagueLive}
           initialMatchId={uploadInitialMatchId}
           onSaveMatch={onSaveMatch}
           onDeleteMatch={onDeleteMatch}
@@ -354,16 +353,13 @@ export function AdminDashboardPage({
           {/* Quick Admin Actions Bar */}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5">
-              {!leagueLive && teams.length >= 2 && (
-                <button
-                  type="button"
-                  onClick={onReleaseNow}
-                  className="rounded-md border border-[var(--color-pitch)] bg-[var(--color-pitch-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--color-pitch)] transition-colors hover:bg-[var(--color-pitch)] hover:text-[#0A0E0C] whitespace-nowrap"
-                >
-                  Release Matchday 1 Now
-                </button>
+              {!leagueLive && (
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--color-gold)] whitespace-nowrap">
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Fixtures Locked Until 12:00 AM</span>
+                </span>
               )}
-              {teams.length >= 2 && (
+              {leagueLive && teams.length >= 2 && (
                 <button
                   type="button"
                   onClick={onRegenerateSchedule}
@@ -393,7 +389,7 @@ export function AdminDashboardPage({
                 )}
                 <span>{copiedSummary ? 'Copied Summary' : 'Copy Summary'}</span>
               </button>
-              {teams.length >= 2 && (
+              {leagueLive && teams.length >= 2 && (
                 <>
                   <button
                     type="button"
@@ -445,7 +441,7 @@ export function AdminDashboardPage({
             <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs text-[var(--color-ink-muted)]">Highest Goal Scorer</p>
-                {teams.length >= 2 && (
+                {leagueLive && teams.length >= 2 && (
                   <button
                     type="button"
                     onClick={() => handleOpenUploader()}
@@ -468,7 +464,7 @@ export function AdminDashboardPage({
             <div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
               <div className="flex items-start justify-between gap-2">
                 <p className="text-xs text-[var(--color-ink-muted)]">Top Assist Provider</p>
-                {teams.length >= 2 && (
+                {leagueLive && teams.length >= 2 && (
                   <button
                     type="button"
                     onClick={() => handleOpenUploader()}
@@ -526,19 +522,26 @@ export function AdminDashboardPage({
                   Upload Match Results &amp; Scorers
                 </h2>
                 <p className="mt-0.5 text-xs text-[var(--color-ink-muted)]">
-                  {teams.length < 2
-                    ? 'Register at least 2 teams to unlock match score, goal scorer, and assist uploads.'
-                    : nextPendingMatch
-                      ? `${pendingMatches.length} pending ${
-                          pendingMatches.length === 1 ? 'fixture' : 'fixtures'
-                        } waiting for scores, goal scorers, and assists.`
-                      : 'All scheduled fixtures are updated. Post a custom match result anytime.'}
+                  {!leagueLive
+                    ? 'Posting match fixtures and results is strictly locked until 12:00 AM on Sunday, Dec 20.'
+                    : teams.length < 2
+                      ? 'Register at least 2 teams to unlock match score, goal scorer, and assist uploads.'
+                      : nextPendingMatch
+                        ? `${pendingMatches.length} pending ${
+                            pendingMatches.length === 1 ? 'fixture' : 'fixtures'
+                          } waiting for scores, goal scorers, and assists.`
+                        : 'All scheduled fixtures are updated. Post a custom match result anytime.'}
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
-              {teams.length < 2 ? (
+              {!leagueLive ? (
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-4 py-2 text-xs font-semibold text-[var(--color-ink-muted)] whitespace-nowrap">
+                  <Lock className="h-3.5 w-3.5 text-[var(--color-gold)]" aria-hidden="true" />
+                  <span>Unlocks at 12:00 AM</span>
+                </span>
+              ) : teams.length < 2 ? (
                 <button
                   type="button"
                   onClick={onGoToRegisterTeam}
@@ -583,7 +586,7 @@ export function AdminDashboardPage({
               <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
                 {leagueLive
                   ? 'Users can now view their read-only Matchday 1 fixtures and table.'
-                  : 'Users stay on My Team Pass until the countdown finishes. Admin has full access right now.'}
+                  : 'Admin cannot post or release match fixtures until the 12:00 AM countdown finishes. Registered teams stay synced live.'}
               </p>
             </div>
             <div className="w-full max-w-[390px]">
@@ -773,7 +776,7 @@ export function AdminDashboardPage({
                   One match per day · No repeated opponents within a round · 24h auto-draw rule
                 </p>
               </div>
-              {matches.length > 0 && (
+              {leagueLive && matches.length > 0 && (
                 <div className="inline-flex rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] p-0.5">
                   {(['all', 1, 2] as const).map((r) => (
                     <button
@@ -793,7 +796,25 @@ export function AdminDashboardPage({
               )}
             </div>
 
-            {visibleMatches.length === 0 ? (
+            {!leagueLive ? (
+              <div className="mt-5 flex flex-col items-center justify-center gap-3 rounded-xl border border-[var(--color-gold-line)] bg-[var(--color-surface)] p-8 text-center">
+                <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--color-gold-soft)] text-[var(--color-gold)]">
+                  <Lock className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <p className="font-display text-2xl font-bold text-white">
+                  Match Fixtures Locked Until 12:00 AM
+                </p>
+                <p className="max-w-md text-sm text-[var(--color-ink-muted)]">
+                  Admin cannot post or release match fixtures before kickoff at{' '}
+                  <strong className="font-semibold text-white">12:00 AM on Sunday, Dec 20</strong>.
+                  Once the countdown ends, Matchday 1 and the rotating schedule publish
+                  automatically ({teams.length} {teams.length === 1 ? 'team' : 'teams'} registered).
+                </p>
+                <div className="mt-2 w-full max-w-[380px]">
+                  <CountdownTimer size="md" />
+                </div>
+              </div>
+            ) : visibleMatches.length === 0 ? (
               <div className="mt-5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-6 text-sm text-[var(--color-ink-muted)]">
                 Fixtures will appear here automatically once at least 2 real teams have registered.
               </div>

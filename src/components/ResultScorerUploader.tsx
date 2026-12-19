@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Plus, Target, Trash2, Upload, Users, X } from 'lucide-react';
+import { CheckCircle2, Lock, Plus, Target, Trash2, Upload, Users, X } from 'lucide-react';
 import type { GoalEvent, Match, MatchStatus, RegisteredTeam } from '../types/league';
 import { getNextOpenMatchDate } from '../utils/scheduler';
 import { formatMatchDate } from '../utils/standings';
+import { CountdownTimer } from './CountdownTimer';
 import { TeamCrest } from './TeamCrest';
 
 interface ResultScorerUploaderProps {
   teams: RegisteredTeam[];
   matches: Match[];
+  fixturesUnlocked: boolean;
   initialMatchId?: string | null;
   onSaveMatch: (match: Match, isNew: boolean) => void;
   onDeleteMatch: (matchId: string) => void;
@@ -17,6 +19,7 @@ interface ResultScorerUploaderProps {
 export function ResultScorerUploader({
   teams,
   matches,
+  fixturesUnlocked,
   initialMatchId = null,
   onSaveMatch,
   onDeleteMatch,
@@ -110,6 +113,27 @@ export function ResultScorerUploader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, selectedMatch?.id, selectedMatch?.status, selectedMatch?.autoDraw]);
 
+  if (!fixturesUnlocked) {
+    return (
+      <div className="mt-6 flex flex-col items-center rounded-xl border border-[var(--color-gold-line)] bg-[var(--color-surface)] p-8 text-center">
+        <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--color-gold-soft)] text-[var(--color-gold)]">
+          <Lock className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <h2 className="font-display mt-4 text-3xl font-bold tracking-tight text-white">
+          Match Fixtures Locked Until 12:00 AM
+        </h2>
+        <p className="mx-auto mt-2 max-w-md text-sm text-[var(--color-ink-muted)]">
+          Admin cannot post match fixtures, scores, or scorers before kickoff at{' '}
+          <strong className="font-semibold text-white">12:00 AM on Sunday, Dec 20</strong>.
+          Uploading unlocks automatically once the countdown reaches zero.
+        </p>
+        <div className="mt-6 w-full max-w-[420px]">
+          <CountdownTimer size="md" label="Unlocks Automatically at 12:00 AM" />
+        </div>
+      </div>
+    );
+  }
+
   if (teams.length < 2) {
     return (
       <div className="mt-6 rounded-xl border border-[var(--color-gold-line)] bg-[var(--color-surface)] p-8 text-center">
@@ -182,6 +206,11 @@ export function ResultScorerUploader({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setSuccessMsg('');
+
+    if (!fixturesUnlocked) {
+      setError('Posting match fixtures and results is locked until 12:00 AM.');
+      return;
+    }
 
     if (!homeTeamId || !awayTeamId) {
       setError('Select both home and away teams.');
