@@ -13,12 +13,9 @@ export function toLocalDateStr(date: Date): string {
  * Generates a strict double round-robin schedule using the circle (Berger) method:
  * - Round 1: every unique pair of teams meets EXACTLY ONCE (no repeat opponents).
  * - Round 2: begins strictly AFTER Round 1 finishes, swapping home/away, zero repeats inside Round 2.
- * - Strictly ONE match per day (each fixture drops 24 hours after the previous fixture).
- * - Each fixture has a full 24-hour result deadline before auto-drawing 0-0 and dropping the next fixture.
- *
- * When `anchorToExactTime` is false (default for scheduled Sunday 00:00 kickoff), Matchday 1
- * starts at 00:00:00 of `startDate`. When true (manual early release), Matchday 1 starts at
- * `startDate`'s exact timestamp so it receives a full 24 hours before auto-draw.
+ * - Strictly ONE match PER TEAM daily: every round-robin slot schedules all teams simultaneously
+ *   on the same matchday date (with at most 1 bye if there is an odd number of teams).
+ * - Each fixture receives a full 24-hour result deadline once posted by the admin before auto-drawing 0-0.
  */
 export function generateLeagueSchedule(
   teams: RegisteredTeam[],
@@ -37,20 +34,22 @@ export function generateLeagueSchedule(
   const totalSlots = n - 1;
   const half = n / 2;
 
-  const round1Pairs: Array<{ homeTeamId: string; awayTeamId: string }> = [];
+  const round1Slots: Array<Array<{ homeTeamId: string; awayTeamId: string }>> = [];
 
   for (let slot = 0; slot < totalSlots; slot++) {
+    const slotPairs: Array<{ homeTeamId: string; awayTeamId: string }> = [];
     for (let i = 0; i < half; i++) {
       const a = list[i];
       const b = list[n - 1 - i];
       if (a === '__BYE__' || b === '__BYE__') continue;
 
       if ((slot + i) % 2 === 0) {
-        round1Pairs.push({ homeTeamId: a, awayTeamId: b });
+        slotPairs.push({ homeTeamId: a, awayTeamId: b });
       } else {
-        round1Pairs.push({ homeTeamId: b, awayTeamId: a });
+        slotPairs.push({ homeTeamId: b, awayTeamId: a });
       }
     }
+    round1Slots.push(slotPairs);
 
     // Rotate all elements except index 0
     const last = list.pop()!;
@@ -58,10 +57,12 @@ export function generateLeagueSchedule(
   }
 
   // Round 2 mirrors Round 1 with swapped home & away — strictly after Round 1 ends
-  const round2Pairs = round1Pairs.map((pair) => ({
-    homeTeamId: pair.awayTeamId,
-    awayTeamId: pair.homeTeamId,
-  }));
+  const round2Slots = round1Slots.map((slotPairs) =>
+    slotPairs.map((pair) => ({
+      homeTeamId: pair.awayTeamId,
+      awayTeamId: pair.homeTeamId,
+    }))
+  );
 
   const matches: Match[] = [];
   const baseTime = anchorToExactTime
@@ -75,49 +76,176 @@ export function generateLeagueSchedule(
         0
       );
 
-  const pushPairs = (
-    pairs: Array<{ homeTeamId: string; awayTeamId: string }>,
+  const pushSlots = (
+    slots: Array<Array<{ homeTeamId: string; awayTeamId: string }>>,
     round: 1 | 2,
-    startIndex: number
+    startDayOffset: number
   ) => {
-    pairs.forEach((pair, idx) => {
-      const dayOffset = startIndex + idx;
+    slots.forEach((slotPairs, slotIdx) => {
+      const dayOffset = startDayOffset + slotIdx;
       const releasedAt = new Date(baseTime.getTime() + dayOffset * ONE_DAY_MS);
       const deadlineAt = new Date(releasedAt.getTime() + ONE_DAY_MS);
-      const homeTeam = teamsById.get(pair.homeTeamId);
+      const dateStr = toLocalDateStr(releasedAt);
 
-      matches.push({
-        id: `r${round}-md${dayOffset + 1}-${pair.homeTeamId}-${pair.awayTeamId}`,
-        round,
-        matchday: dayOffset + 1,
-        homeTeamId: pair.homeTeamId,
-        awayTeamId: pair.awayTeamId,
-        homeScore: 0,
-        awayScore: 0,
-        status: 'scheduled',
-        minute: 0,
-        date: toLocalDateStr(releasedAt),
-        kickoff: '18:00',
-        venue: homeTeam?.stadium ?? 'Main Stadium',
-        releasedAt: releasedAt.toISOString(),
-        deadlineAt: deadlineAt.toISOString(),
-        autoDraw: false,
-        resultUploadedByAdmin: false,
-        postedByAdmin: false,
-        events: [],
+      slotPairs.forEach((pair) => {
+        const homeTeam = teamsById.get(pair.homeTeamId);
+        matches.push({
+          id: `r${round}-md${dayOffset + 1}-${pair.homeTeamId}-${pair.awayTeamId}`,
+          round,
+          matchday: dayOffset + 1,
+          homeTeamId: pair.homeTeamId,
+          awayTeamId: pair.awayTeamId,
+          homeScore: 0,
+          awayScore: 0,
+          status: 'scheduled',
+          minute: 0,
+          date: dateStr,
+          kickoff: '18:00',
+          venue: homeTeam?.stadium ?? 'Main Stadium',
+          releasedAt: releasedAt.toISOString(),
+          deadlineAt: deadlineAt.toISOString(),
+          autoDraw: false,
+          resultUploadedByAdmin: false,
+          postedByAdmin: false,
+          events: [],
+        });
       });
     });
   };
 
-  pushPairs(round1Pairs, 1, 0);
-  pushPairs(round2Pairs, 2, round1Pairs.length);
+  pushSlots(round1Slots, 1, 0);
+  pushSlots(round2Slots, 2, round1Slots.length);
 
   return matches;
 }
 
 /**
+ * Checks whether the current schedule properly pairs ALL registered teams in every matchday
+ * with ZERO duplicate teams per matchday across Round 1 and Round 2.
+ * For 12 teams: Round 1 = Matchdays 1–11 (6 matches each), Round 2 = Matchdays 12–22 (6 matches each).
+ */
+export function needsDailyScheduleRebuild(
+  matches: Match[],
+  teams: RegisteredTeam[]
+): boolean {
+  if (teams.length < 2) return false;
+  if (matches.length === 0) return true;
+
+  const teamIds = new Set(teams.map((t) => t.id));
+  const validMatches = matches.filter(
+    (m) => teamIds.has(m.homeTeamId) && teamIds.has(m.awayTeamId) && m.homeTeamId !== m.awayTeamId
+  );
+
+  const n = teams.length;
+  const expectedMatchesPerMd = Math.floor(n / 2);
+  const expectedRoundSlots = n % 2 === 0 ? n - 1 : n;
+  const expectedTotalMatches = expectedRoundSlots * expectedMatchesPerMd * 2;
+
+  // Must match total expected fixture count for all registered teams (both rounds)
+  if (validMatches.length !== expectedTotalMatches) return true;
+
+  const byMd = new Map<number, Match[]>();
+  for (const m of validMatches) {
+    const list = byMd.get(m.matchday);
+    if (list) list.push(m);
+    else byMd.set(m.matchday, [m]);
+  }
+
+  // Must have exact contiguous matchdays 1..(2 * expectedRoundSlots)
+  if (byMd.size !== expectedRoundSlots * 2) return true;
+
+  for (let md = 1; md <= expectedRoundSlots * 2; md++) {
+    const mdMatches = byMd.get(md);
+    if (!mdMatches || mdMatches.length !== expectedMatchesPerMd) return true;
+
+    const seenTeams = new Set<string>();
+    const expectedRound = md <= expectedRoundSlots ? 1 : 2;
+    for (const m of mdMatches) {
+      if (m.round !== expectedRound) return true;
+      if (seenTeams.has(m.homeTeamId) || seenTeams.has(m.awayTeamId)) {
+        return true; // Duplicate team in same matchday!
+      }
+      seenTeams.add(m.homeTeamId);
+      seenTeams.add(m.awayTeamId);
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Backward-compatible alias for schedule integrity checks.
+ */
+export function isLegacySingleMatchPerDaySchedule(
+  matches: Match[],
+  teams: RegisteredTeam[]
+): boolean {
+  return needsDailyScheduleRebuild(matches, teams);
+}
+
+/**
+ * Picks today's active matchday for the Admin "Post Today's Fixtures" button:
+ * 1) Prefers a matchday scheduled for today's calendar date that still has unposted matches.
+ * 2) Otherwise picks the earliest matchday with unposted, unfinished matches.
+ * 3) Otherwise falls back to the matchday matching today's date or the latest matchday.
+ */
+export function getTodaysMatchday(matches: Match[], nowMs: number = Date.now()): number | null {
+  if (matches.length === 0) return null;
+  const todayStr = toLocalDateStr(new Date(nowMs));
+
+  const todayMatches = matches.filter((m) => m.date === todayStr);
+  if (todayMatches.some((m) => !m.postedByAdmin && m.status !== 'final')) {
+    return todayMatches[0].matchday;
+  }
+
+  const unposted = matches
+    .filter((m) => !m.postedByAdmin && m.status !== 'final')
+    .sort((a, b) => a.matchday - b.matchday);
+  if (unposted.length > 0) {
+    return unposted[0].matchday;
+  }
+
+  if (todayMatches.length > 0) {
+    return todayMatches[0].matchday;
+  }
+
+  const pending = matches
+    .filter((m) => m.status !== 'final')
+    .sort((a, b) => a.matchday - b.matchday);
+  if (pending.length > 0) {
+    return pending[0].matchday;
+  }
+
+  return Math.min(...matches.map((m) => m.matchday));
+}
+
+/**
+ * Checks whether either team already has a fixture scheduled on the same calendar date
+ * (enforcing "one match per team daily" while allowing multiple different pairs per day).
+ */
+export function findTeamDateConflict(
+  matches: Match[],
+  date: string,
+  homeTeamId: string,
+  awayTeamId: string,
+  ignoreMatchId?: string
+): Match | null {
+  return (
+    matches.find(
+      (m) =>
+        m.id !== ignoreMatchId &&
+        m.date === date &&
+        (m.homeTeamId === homeTeamId ||
+          m.awayTeamId === homeTeamId ||
+          m.homeTeamId === awayTeamId ||
+          m.awayTeamId === awayTeamId)
+    ) ?? null
+  );
+}
+
+/**
  * Enforces the 24-hour rule:
- * Once 24 hours pass after a fixture drops (right as the next matchday fixture drops)
+ * Once 24 hours pass after a posted fixture drops
  * and admin has NOT uploaded a result, mark both teams as a 0-0 draw (1 pt each).
  */
 export function applyAutoDraws(
@@ -164,8 +292,7 @@ export function isMatchDropped(match: Match, nowMs: number = Date.now()): boolea
 }
 
 /**
- * Returns the next available calendar date (`YYYY-MM-DD`) that does not already have a match,
- * upholding the strict one-match-per-day rule.
+ * Returns the next available calendar date (`YYYY-MM-DD`) starting after the latest matchday.
  */
 export function getNextOpenMatchDate(
   matches: Match[],
@@ -246,3 +373,4 @@ export function formatDeadlineRemaining(deadlineIso: string, nowMs: number = Dat
   if (hours > 0) return `${hours}h ${minutes}m left to upload`;
   return `${Math.max(1, minutes)}m left to upload`;
 }
+

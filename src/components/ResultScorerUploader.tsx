@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Lock, Plus, Target, Trash2, Upload, Users, X } from 'lucide-react';
 import type { GoalEvent, Match, MatchStatus, RegisteredTeam } from '../types/league';
-import { getNextOpenMatchDate } from '../utils/scheduler';
+import { findTeamDateConflict, getNextOpenMatchDate } from '../utils/scheduler';
 import { formatMatchDate } from '../utils/standings';
 import { CountdownTimer } from './CountdownTimer';
 import { TeamCrest } from './TeamCrest';
@@ -224,12 +224,22 @@ export function ResultScorerUploader({
       setError('Enter a stadium or venue name.');
       return;
     }
-    const dateConflict = sortedMatches.find(
-      (m) => m.id !== selectedMatch?.id && m.date === date
+    const dateConflict = findTeamDateConflict(
+      sortedMatches,
+      date,
+      homeTeamId,
+      awayTeamId,
+      selectedMatch?.id
     );
     if (dateConflict) {
+      const conflictTeamId =
+        dateConflict.homeTeamId === homeTeamId || dateConflict.awayTeamId === homeTeamId
+          ? homeTeamId
+          : awayTeamId;
+      const conflictTeamName =
+        teams.find((t) => t.id === conflictTeamId)?.teamName ?? 'One of these teams';
       setError(
-        `One match per day rule: ${formatMatchDate(date)} already has Matchday ${dateConflict.matchday}. Pick another date.`
+        `One match per team daily rule: ${conflictTeamName} already has a fixture on ${formatMatchDate(date)} (Matchday ${dateConflict.matchday}).`
       );
       return;
     }

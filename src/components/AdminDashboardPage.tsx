@@ -10,6 +10,7 @@ import {
   Plus,
   RefreshCw,
   Scale,
+  Send,
   ShieldCheck,
   Target,
   Trash2,
@@ -25,7 +26,11 @@ import {
   computeTopScorers,
   getActiveRound,
 } from '../utils/leagueStats';
-import { formatFixtureWindow } from '../utils/scheduler';
+import {
+  formatFixtureWindow,
+  getTodaysMatchday,
+  isLegacySingleMatchPerDaySchedule,
+} from '../utils/scheduler';
 import { computeStandings, formatMatchDate, getGoalDifferenceLabel } from '../utils/standings';
 import { CountdownTimer } from './CountdownTimer';
 import { ResultScorerUploader } from './ResultScorerUploader';
@@ -54,6 +59,7 @@ interface AdminDashboardPageProps {
   onSaveMatch: (match: Match, isNew: boolean) => void;
   onDeleteMatch: (matchId: string) => void;
   onTogglePostFixture: (matchId: string) => void;
+  onPostMatchdayFixtures: (matchday: number) => void;
   openUploadSignal?: number;
   onSubmitAppeal: (
     teamId: string,
@@ -88,6 +94,7 @@ export function AdminDashboardPage({
   onSaveMatch,
   onDeleteMatch,
   onTogglePostFixture,
+  onPostMatchdayFixtures,
   openUploadSignal = 0,
   onSubmitAppeal,
   onRemoveRegisteredTeam,
@@ -151,7 +158,31 @@ export function AdminDashboardPage({
 
   const visibleMatches = matches
     .filter((m) => (selectedRound === 'all' ? true : m.round === selectedRound))
-    .sort((a, b) => a.matchday - b.matchday);
+    .sort((a, b) => a.matchday - b.matchday || a.homeTeamId.localeCompare(b.homeTeamId));
+
+  const groupedMatchdays = (() => {
+    const map = new Map<
+      number,
+      { matchday: number; round: 1 | 2; date: string; fixtures: Match[] }
+    >();
+    for (const m of visibleMatches) {
+      let group = map.get(m.matchday);
+      if (!group) {
+        group = { matchday: m.matchday, round: m.round, date: m.date, fixtures: [] };
+        map.set(m.matchday, group);
+      }
+      group.fixtures.push(m);
+    }
+    return Array.from(map.values()).sort((a, b) => a.matchday - b.matchday);
+  })();
+
+  const todaysMatchday = getTodaysMatchday(matches, nowMs);
+  const todaysFixtures =
+    todaysMatchday !== null ? matches.filter((m) => m.matchday === todaysMatchday) : [];
+  const todaysUnpostedCount = todaysFixtures.filter(
+    (m) => !m.postedByAdmin && m.status !== 'final'
+  ).length;
+  const legacyScheduleDetected = isLegacySingleMatchPerDaySchedule(matches, teams);
 
   const pendingMatches = matches
     .filter((m) => m.status !== 'final')
@@ -360,6 +391,25 @@ export function AdminDashboardPage({
                   <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Fixtures Locked Until 12:00 AM</span>
                 </span>
+              )}
+              {leagueLive && teams.length >= 2 && todaysMatchday !== null && (
+                <button
+                  type="button"
+                  disabled={todaysUnpostedCount === 0}
+                  onClick={() => onPostMatchdayFixtures(todaysMatchday)}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+                    todaysUnpostedCount > 0
+                      ? 'bg-[var(--color-gold)] text-[#0A0E0C] hover:bg-[var(--color-gold-hover)]'
+                      : 'border border-[var(--color-pitch)]/40 bg-[var(--color-pitch-soft)] text-[var(--color-pitch)] cursor-default'
+                  }`}
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {todaysUnpostedCount > 0
+                      ? `Post Matchday ${todaysMatchday} (${todaysUnpostedCount} ${todaysUnpostedCount === 1 ? 'fixture' : 'fixtures'})`
+                      : `Matchday ${todaysMatchday} Posted (${todaysFixtures.length})`}
+                  </span>
+                </button>
               )}
               {leagueLive && teams.length >= 2 && (
                 <button
@@ -775,7 +825,8 @@ export function AdminDashboardPage({
                   Rotating Schedule (Round 1 &amp; Round 2)
                 </h2>
                 <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">
-                  One match per day · No repeated opponents within a round · 24h auto-draw rule
+                  One match per team daily · No repeated opponents within a round · 24h auto-draw
+                  once posted
                 </p>
               </div>
               {leagueLive && matches.length > 0 && (
@@ -798,6 +849,24 @@ export function AdminDashboardPage({
               )}
             </div>
 
+            {leagueLive && legacyScheduleDetected && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-950/35 px-4 py-3 text-xs text-amber-100">
+                <span>
+                  Current fixtures do not pair all {teams.length} registered teams equally (
+                  {Math.floor(teams.length / 2)} fixtures per matchday, zero repeats). Rebuild to
+                  group all teams into proper daily matchdays while keeping uploaded results.
+                </span>
+                <button
+                  type="button"
+                  onClick={onRegenerateSchedule}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-gold)] px-3 py-1.5 font-bold text-[#0A0E0C] hover:bg-[var(--color-gold-hover)] whitespace-nowrap"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Rebuild Daily Fixtures</span>
+                </button>
+              </div>
+            )}
+
             {!leagueLive ? (
               <div className="mt-5 flex flex-col items-center justify-center gap-3 rounded-xl border border-[var(--color-gold-line)] bg-[var(--color-surface)] p-8 text-center">
                 <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--color-gold-soft)] text-[var(--color-gold)]">
@@ -809,7 +878,7 @@ export function AdminDashboardPage({
                 <p className="max-w-md text-sm text-[var(--color-ink-muted)]">
                   Admin cannot post or release match fixtures before kickoff at{' '}
                   <strong className="font-semibold text-white">12:00 AM on Sunday, Dec 20</strong>.
-                  Once the countdown ends, Matchday 1 and the rotating schedule publish
+                  Once the countdown ends, daily fixtures for every registered team generate
                   automatically ({teams.length} {teams.length === 1 ? 'team' : 'teams'} registered).
                 </p>
                 <div className="mt-2 w-full max-w-[380px]">
@@ -821,116 +890,212 @@ export function AdminDashboardPage({
                 Fixtures will appear here automatically once at least 2 real teams have registered.
               </div>
             ) : (
-              <div className="mt-5 overflow-hidden rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] divide-y divide-[var(--color-line)]">
-                {visibleMatches.map((match) => {
-                  const home = teamsById.get(match.homeTeamId);
-                  const away = teamsById.get(match.awayTeamId);
-                  if (!home || !away) return null;
+              <div className="mt-5 space-y-8">
+                {([1, 2] as const)
+                  .filter((roundNum) => groupedMatchdays.some((g) => g.round === roundNum))
+                  .map((roundNum) => {
+                    const roundGroups = groupedMatchdays.filter((g) => g.round === roundNum);
+                    const firstMd = roundGroups[0].matchday;
+                    const lastMd = roundGroups[roundGroups.length - 1].matchday;
+                    const fixturesPerMd = roundGroups[0].fixtures.filter(
+                      (m) => teamsById.has(m.homeTeamId) && teamsById.has(m.awayTeamId)
+                    ).length;
 
-                  return (
-                    <div
-                      key={match.id}
-                      className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
-                    >
-                      <div className="min-w-[165px] text-xs">
-                        <div className="font-mono-num font-semibold text-white">
-                          Round {match.round} · MD {match.matchday}
-                        </div>
-                        <div className="text-[var(--color-ink-subtle)]">
-                          {formatMatchDate(match.date)} · {match.kickoff}
-                        </div>
-                      </div>
-
-                      <div className="grid flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3">
-                        <div className="flex items-center justify-end gap-2 min-w-0">
-                          <span className="truncate text-xs sm:text-sm font-semibold text-white text-right">
-                            {home.teamName}
+                    return (
+                      <div key={`round-${roundNum}`} className="space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface-subtle)]/60 px-4 py-2.5 text-xs">
+                          <span className="font-display text-lg font-bold tracking-tight text-white">
+                            Round {roundNum} · Matchdays {firstMd}–{lastMd}
                           </span>
-                          <TeamCrest team={home} size="sm" />
-                        </div>
-                        <div className="min-w-[50px] sm:min-w-[60px] text-center font-display font-mono-num text-xl sm:text-2xl font-bold text-white">
-                          {match.status === 'scheduled' ? (
-                            <span className="font-sans text-xs text-[var(--color-ink-subtle)]">
-                              vs
-                            </span>
-                          ) : (
-                            `${match.homeScore}–${match.awayScore}`
-                          )}
-                        </div>
-                        <div className="flex items-center justify-start gap-2 min-w-0">
-                          <TeamCrest team={away} size="sm" />
-                          <span className="truncate text-xs sm:text-sm font-semibold text-white text-left">
-                            {away.teamName}
+                          <span className="font-mono-num text-[var(--color-gold)]">
+                            {roundNum === 1 ? 'First Round' : 'Second Round (Reversed Home/Away)'} ·{' '}
+                            {fixturesPerMd} {fixturesPerMd === 1 ? 'Match' : 'Matches'} / Matchday
                           </span>
                         </div>
-                      </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 sm:w-[320px] sm:justify-end">
-                        <span
-                          className={`font-mono-num text-[11px] font-medium ${
-                            match.autoDraw
-                              ? 'text-[var(--color-gold)]'
-                              : match.status === 'final'
-                                ? 'text-[var(--color-pitch)]'
-                                : !match.postedByAdmin
-                                  ? 'text-[var(--color-ink-subtle)]'
-                                  : (alertedStagesByMatch[match.id] ?? 0) === 2
-                                    ? 'text-[var(--color-live)]'
-                                    : (alertedStagesByMatch[match.id] ?? 0) === 1
+                        <div className="space-y-5">
+                          {roundGroups.map((group) => {
+                            const validFixtures = group.fixtures.filter(
+                              (m) => teamsById.has(m.homeTeamId) && teamsById.has(m.awayTeamId)
+                            );
+                            if (validFixtures.length === 0) return null;
+                            const unpostedCount = validFixtures.filter(
+                              (m) => !m.postedByAdmin && m.status !== 'final'
+                            ).length;
+                            const allFinished = validFixtures.every((m) => m.status === 'final');
+                            const isTodayMd = todaysMatchday === group.matchday;
+                            const playingIds = new Set<string>();
+                            for (const m of validFixtures) {
+                              playingIds.add(m.homeTeamId);
+                              playingIds.add(m.awayTeamId);
+                            }
+                            const byeTeams = teams.filter((t) => !playingIds.has(t.id));
+
+                            return (
+                              <div
+                                key={group.matchday}
+                                className={`overflow-hidden rounded-xl border bg-[var(--color-surface)] ${
+                                  isTodayMd
+                                    ? 'border-[var(--color-gold-line)]'
+                                    : 'border-[var(--color-line)]'
+                                }`}
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-line)] bg-white/[0.02] px-4 py-3 sm:px-5">
+                                  <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                                    <span className="font-display text-lg font-bold tracking-tight text-white">
+                                      Matchday {group.matchday}
+                                    </span>
+                                    <span className="font-mono-num text-[var(--color-gold)]">
+                                      Round {group.round}
+                                    </span>
+                                    <span className="text-[var(--color-ink-subtle)]">
+                                      · {formatMatchDate(group.date)} · {validFixtures.length}{' '}
+                                      {validFixtures.length === 1 ? 'Fixture' : 'Fixtures'} (
+                                      {validFixtures.length * 2} teams)
+                                    </span>
+                                    {byeTeams.length > 0 && teams.length >= 3 && (
+                                      <span className="text-[var(--color-ink-subtle)]">
+                                        · Bye: {byeTeams.map((t) => t.teamName).join(', ')}
+                                      </span>
+                                    )}
+                                    {isTodayMd && (
+                                      <span className="rounded bg-[var(--color-gold-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--color-gold)]">
+                                        TODAY
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {!allFinished && (
+                                    <button
+                                      type="button"
+                                      disabled={unpostedCount === 0}
+                                      onClick={() => onPostMatchdayFixtures(group.matchday)}
+                                      className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                                        unpostedCount > 0
+                                          ? 'bg-[var(--color-gold)] text-[#0A0E0C] hover:bg-[var(--color-gold-hover)]'
+                                          : 'border border-[var(--color-pitch)]/40 bg-[var(--color-pitch-soft)] text-[var(--color-pitch)] cursor-default'
+                                      }`}
+                                    >
+                                      <Send className="h-3 w-3" aria-hidden="true" />
+                                      <span>
+                                        {unpostedCount > 0
+                                          ? `Post Matchday ${group.matchday} (${unpostedCount} ${unpostedCount === 1 ? 'fixture' : 'fixtures'})`
+                                          : `Matchday ${group.matchday} Posted (${validFixtures.length})`}
+                                      </span>
+                                    </button>
+                                  )}
+                                </div>
+
+                      <div className="divide-y divide-[var(--color-line)]">
+                        {validFixtures.map((match) => {
+                          const home = teamsById.get(match.homeTeamId)!;
+                          const away = teamsById.get(match.awayTeamId)!;
+
+                          return (
+                            <div
+                              key={match.id}
+                              className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5"
+                            >
+                              <div className="grid flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3">
+                                <div className="flex min-w-0 items-center justify-end gap-2">
+                                  <span className="truncate text-right text-xs font-semibold text-white sm:text-sm">
+                                    {home.teamName}
+                                  </span>
+                                  <TeamCrest team={home} size="sm" />
+                                </div>
+                                <div className="min-w-[50px] text-center font-display font-mono-num text-xl font-bold text-white sm:min-w-[60px] sm:text-2xl">
+                                  {match.status === 'scheduled' ? (
+                                    <span className="font-sans text-xs text-[var(--color-ink-subtle)]">
+                                      vs
+                                    </span>
+                                  ) : (
+                                    `${match.homeScore}–${match.awayScore}`
+                                  )}
+                                </div>
+                                <div className="flex min-w-0 items-center justify-start gap-2">
+                                  <TeamCrest team={away} size="sm" />
+                                  <span className="truncate text-left text-xs font-semibold text-white sm:text-sm">
+                                    {away.teamName}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 sm:w-[340px] sm:justify-end">
+                                <span
+                                  className={`font-mono-num text-[11px] font-medium ${
+                                    match.autoDraw
                                       ? 'text-[var(--color-gold)]'
-                                      : 'text-[var(--color-ink-muted)]'
-                          }`}
-                        >
-                          {match.autoDraw
-                            ? 'Auto-Draw (1pt each)'
-                            : match.status === 'final'
-                              ? 'Result Uploaded'
-                              : !match.postedByAdmin
-                                ? 'Hidden Draft · Not Posted'
-                                : `${formatFixtureWindow(match.releasedAt, match.deadlineAt, nowMs)}${
-                                    (alertedStagesByMatch[match.id] ?? 0) > 0
-                                      ? ` · Alert ${alertedStagesByMatch[match.id]}/2`
-                                      : ''
+                                      : match.status === 'final'
+                                        ? 'text-[var(--color-pitch)]'
+                                        : !match.postedByAdmin
+                                          ? 'text-[var(--color-ink-subtle)]'
+                                          : (alertedStagesByMatch[match.id] ?? 0) === 2
+                                            ? 'text-[var(--color-live)]'
+                                            : (alertedStagesByMatch[match.id] ?? 0) === 1
+                                              ? 'text-[var(--color-gold)]'
+                                              : 'text-[var(--color-ink-muted)]'
                                   }`}
-                        </span>
+                                >
+                                  {match.autoDraw
+                                    ? 'Auto-Draw (1pt each)'
+                                    : match.status === 'final'
+                                      ? 'Result Uploaded'
+                                      : !match.postedByAdmin
+                                        ? 'Draft · Not Posted'
+                                        : `${formatFixtureWindow(match.releasedAt, match.deadlineAt, nowMs)}${
+                                            (alertedStagesByMatch[match.id] ?? 0) > 0
+                                              ? ` · Alert ${alertedStagesByMatch[match.id]}/2`
+                                              : ''
+                                          }`}
+                                </span>
 
-                        <div className="flex flex-wrap items-center gap-2">
-                          {match.status !== 'final' && (
-                            <button
-                              type="button"
-                              onClick={() => onTogglePostFixture(match.id)}
-                              className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
-                                match.postedByAdmin
-                                  ? 'border-[var(--color-pitch)]/50 bg-[var(--color-pitch-soft)] text-[var(--color-pitch)] hover:bg-[var(--color-pitch)] hover:text-[#0A0E0C]'
-                                  : 'border-[var(--color-gold)] bg-[var(--color-gold)] text-[#0A0E0C] hover:bg-[var(--color-gold-hover)]'
-                              }`}
-                            >
-                              {match.postedByAdmin ? 'Posted · Hide' : 'Post Fixture'}
-                            </button>
-                          )}
-                          {match.status !== 'final' && match.postedByAdmin && (
-                            <button
-                              type="button"
-                              onClick={() => onSimulateAutoDraw(match.id)}
-                              className="rounded-md border border-[var(--color-line-strong)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-ink-muted)] transition-colors hover:border-[var(--color-gold-line)] hover:text-[var(--color-gold)] whitespace-nowrap"
-                              title="Apply 24-hour auto-draw (0–0, 1 pt each)"
-                            >
-                              24h Draw
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => onEditMatch(match)}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] px-3 py-1 text-xs font-semibold text-[var(--color-gold)] transition-colors hover:bg-[var(--color-gold)] hover:text-[#0A0E0C] whitespace-nowrap"
-                          >
-                            <Upload className="h-3 w-3" aria-hidden="true" />
-                            <span>{match.status === 'final' ? 'Edit Result' : 'Upload Result'}</span>
-                          </button>
-                        </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {match.status !== 'final' && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onTogglePostFixture(match.id)}
+                                      className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                                        match.postedByAdmin
+                                          ? 'border-[var(--color-pitch)]/50 bg-[var(--color-pitch-soft)] text-[var(--color-pitch)] hover:bg-[var(--color-pitch)] hover:text-[#0A0E0C]'
+                                          : 'border-[var(--color-gold)] bg-[var(--color-gold)] text-[#0A0E0C] hover:bg-[var(--color-gold-hover)]'
+                                      }`}
+                                    >
+                                      {match.postedByAdmin ? 'Posted · Hide' : 'Post'}
+                                    </button>
+                                  )}
+                                  {match.status !== 'final' && match.postedByAdmin && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onSimulateAutoDraw(match.id)}
+                                      className="rounded-md border border-[var(--color-line-strong)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-ink-muted)] transition-colors hover:border-[var(--color-gold-line)] hover:text-[var(--color-gold)] whitespace-nowrap"
+                                      title="Apply 24-hour auto-draw (0–0, 1 pt each)"
+                                    >
+                                      24h Draw
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => onEditMatch(match)}
+                                    className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] px-3 py-1 text-xs font-semibold text-[var(--color-gold)] transition-colors hover:bg-[var(--color-gold)] hover:text-[#0A0E0C] whitespace-nowrap"
+                                  >
+                                    <Upload className="h-3 w-3" aria-hidden="true" />
+                                    <span>
+                                      {match.status === 'final' ? 'Edit Result' : 'Upload Result'}
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   );
                 })}
+              </div>
+                    </div>
+                    );
+                  })}
               </div>
             )}
           </section>

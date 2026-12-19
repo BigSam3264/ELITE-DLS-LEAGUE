@@ -36,7 +36,7 @@ export interface GoalEvent {
 export interface Match {
   id: string;
   round: 1 | 2;
-  matchday: number; // 1 match per day: 1, 2, 3, ...
+  matchday: number; // 1 match per team daily: 1, 2, 3, ...
   homeTeamId: string;
   awayTeamId: string;
   homeScore: number;

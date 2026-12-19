@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Target, Trash2, Upload, X } from 'lucide-react';
 import type { GoalEvent, Match, MatchStatus, RegisteredTeam } from '../types/league';
 
-import { getNextOpenMatchDate } from '../utils/scheduler';
+import { findTeamDateConflict, getNextOpenMatchDate } from '../utils/scheduler';
 import { formatMatchDate } from '../utils/standings';
 
 interface MatchModalProps {
@@ -162,10 +162,22 @@ export function MatchModal({
       setError('Enter a stadium or venue name.');
       return;
     }
-    const dateConflict = existingMatches.find((m) => m.id !== match?.id && m.date === date);
+    const dateConflict = findTeamDateConflict(
+      existingMatches,
+      date,
+      homeTeamId,
+      awayTeamId,
+      match?.id
+    );
     if (dateConflict) {
+      const conflictTeamId =
+        dateConflict.homeTeamId === homeTeamId || dateConflict.awayTeamId === homeTeamId
+          ? homeTeamId
+          : awayTeamId;
+      const conflictTeamName =
+        teams.find((t) => t.id === conflictTeamId)?.teamName ?? 'One of these teams';
       setError(
-        `One match per day rule: ${formatMatchDate(date)} already has Matchday ${dateConflict.matchday}. Pick another date.`
+        `One match per team daily rule: ${conflictTeamName} already has a fixture on ${formatMatchDate(date)} (Matchday ${dateConflict.matchday}).`
       );
       return;
     }

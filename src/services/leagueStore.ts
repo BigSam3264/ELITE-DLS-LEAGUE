@@ -675,6 +675,15 @@ export async function saveMatchDoc(match: Match): Promise<void> {
   }
 }
 
+export async function saveMatchesBatch(matches: Match[]): Promise<void> {
+  if (matches.length === 0) return;
+  const ops = matches.map(
+    (match) => (batch: ReturnType<typeof writeBatch>) =>
+      batch.set(doc(db, MATCHES_COL, match.id), cleanMatchPayload(match))
+  );
+  await commitOperationsInChunks(ops, MATCHES_COL);
+}
+
 export async function deleteMatchDoc(matchId: string): Promise<void> {
   const ref = doc(db, MATCHES_COL, matchId);
   try {

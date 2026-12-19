@@ -105,9 +105,9 @@ export function UserDashboardPage({
             League Hub &amp; Table
           </h2>
           <p className="mt-1.5 text-sm text-[var(--color-ink-muted)]">
-            Signed in as {session.displayName}. One match per day — fixtures without an uploaded
-            result after 24 hours auto-draw (0–0, 1 pt each). Only the admin can appeal (max 3
-            times total before the league ends).
+            Signed in as {session.displayName}. One match per team daily — fixtures without an
+            uploaded result after 24 hours auto-draw (0–0, 1 pt each). Only the admin can appeal
+            (max 3 times total before the league ends).
           </p>
         </div>
 
@@ -276,67 +276,125 @@ export function UserDashboardPage({
             Posted Matchday Fixtures
           </h3>
           <p className="mt-0.5 text-sm text-[var(--color-ink-muted)]">
-            One match per day · Fixtures appear here only once posted by the league admin
+            One match per team daily · Fixtures appear here only once posted by the league admin
           </p>
         </div>
 
         {postedOpenFixtures.length === 0 ? (
           <div className="mt-5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-6 text-center text-sm text-[var(--color-ink-muted)]">
-            No matchday fixture has been posted by the admin yet. Check back once the admin posts
-            today&apos;s match.
+            No matchday fixtures have been posted by the admin yet. Check back once the admin posts
+            today&apos;s matchups.
           </div>
         ) : (
-          <div className="mt-5 space-y-5">
-            {postedOpenFixtures.map((fixture) => {
-              const home = teamsById.get(fixture.homeTeamId);
-              const away = teamsById.get(fixture.awayTeamId);
-              if (!home || !away) return null;
+          (() => {
+            const myTeam =
+              !embeddedPreview && session.role !== 'admin'
+                ? teams.find((t) => t.ownerUsername === session.usernameKey) ?? null
+                : null;
+            const byMd = new Map<
+              number,
+              { matchday: number; round: 1 | 2; date: string; fixtures: Match[] }
+            >();
+            for (const f of postedOpenFixtures) {
+              let g = byMd.get(f.matchday);
+              if (!g) {
+                g = { matchday: f.matchday, round: f.round, date: f.date, fixtures: [] };
+                byMd.set(f.matchday, g);
+              }
+              g.fixtures.push(f);
+            }
+            const groups = Array.from(byMd.values()).sort((a, b) => a.matchday - b.matchday);
 
-              return (
-                <article
-                  key={fixture.id}
-                  className="rounded-xl border border-[var(--color-gold-line)] bg-gradient-to-br from-[#121D19] via-[#0B1210] to-[#1A1508] p-6"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3 text-xs">
-                    <span className="font-semibold text-[var(--color-gold)]">
-                      Matchday {fixture.matchday} · Round {fixture.round} ·{' '}
-                      {formatMatchDate(fixture.date)}
-                    </span>
-                    <span className="font-mono-num text-[var(--color-ink-muted)]">
-                      {fixture.status === 'live'
-                        ? `Live · ${fixture.minute}'`
-                        : formatFixtureWindow(fixture.releasedAt, fixture.deadlineAt, nowMs)}
-                    </span>
-                  </div>
-
-                  <div className="my-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4">
-                    <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-                      <TeamCrest team={home} size="lg" />
-                      <span className="w-full truncate text-xs font-bold text-white sm:text-base">
-                        {home.teamName}
+            return (
+              <div className="mt-5 space-y-6">
+                {groups.map((group) => (
+                  <div key={group.matchday}>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-semibold text-[var(--color-gold)]">
+                        Matchday {group.matchday} · Round {group.round} ·{' '}
+                        {formatMatchDate(group.date)}
+                      </span>
+                      <span className="font-mono-num text-[var(--color-ink-subtle)]">
+                        {group.fixtures.length}{' '}
+                        {group.fixtures.length === 1 ? 'Match' : 'Matches'}
                       </span>
                     </div>
-                    <div className="px-1 text-center">
-                      <div className="font-display font-mono-num text-3xl font-bold text-white sm:text-5xl">
-                        {fixture.status === 'scheduled'
-                          ? 'vs'
-                          : `${fixture.homeScore}–${fixture.awayScore}`}
-                      </div>
-                      <p className="mt-1 max-w-[140px] truncate text-[11px] text-[var(--color-ink-muted)] sm:max-w-none sm:text-xs">
-                        {fixture.kickoff} · {fixture.venue}
-                      </p>
-                    </div>
-                    <div className="flex min-w-0 flex-col items-center gap-2 text-center">
-                      <TeamCrest team={away} size="lg" />
-                      <span className="w-full truncate text-xs font-bold text-white sm:text-base">
-                        {away.teamName}
-                      </span>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {group.fixtures.map((fixture) => {
+                        const home = teamsById.get(fixture.homeTeamId);
+                        const away = teamsById.get(fixture.awayTeamId);
+                        if (!home || !away) return null;
+                        const isMyMatch = Boolean(
+                          myTeam &&
+                            (fixture.homeTeamId === myTeam.id ||
+                              fixture.awayTeamId === myTeam.id)
+                        );
+
+                        return (
+                          <article
+                            key={fixture.id}
+                            className={`rounded-xl border bg-gradient-to-br from-[#121D19] via-[#0B1210] to-[#1A1508] p-5 ${
+                              isMyMatch
+                                ? 'border-[var(--color-gold)] ring-1 ring-[var(--color-gold)]/40'
+                                : 'border-[var(--color-gold-line)]'
+                            }`}
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2.5 text-[11px]">
+                              <span
+                                className={
+                                  isMyMatch
+                                    ? 'font-bold text-[var(--color-gold)]'
+                                    : 'font-medium text-[var(--color-ink-muted)]'
+                                }
+                              >
+                                {isMyMatch
+                                  ? 'Your Match Today'
+                                  : `MD ${fixture.matchday} · R${fixture.round}`}
+                              </span>
+                              <span className="font-mono-num text-[var(--color-ink-muted)]">
+                                {fixture.status === 'live'
+                                  ? `Live · ${fixture.minute}'`
+                                  : formatFixtureWindow(
+                                      fixture.releasedAt,
+                                      fixture.deadlineAt,
+                                      nowMs
+                                    )}
+                              </span>
+                            </div>
+
+                            <div className="my-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-3">
+                              <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+                                <TeamCrest team={home} size="md" />
+                                <span className="w-full truncate text-xs font-bold text-white sm:text-sm">
+                                  {home.teamName}
+                                </span>
+                              </div>
+                              <div className="px-1 text-center">
+                                <div className="font-display font-mono-num text-2xl font-bold text-white sm:text-3xl">
+                                  {fixture.status === 'scheduled'
+                                    ? 'vs'
+                                    : `${fixture.homeScore}–${fixture.awayScore}`}
+                                </div>
+                                <p className="mt-1 max-w-[115px] truncate text-[10px] text-[var(--color-ink-muted)]">
+                                  {fixture.kickoff} · {fixture.venue}
+                                </p>
+                              </div>
+                              <div className="flex min-w-0 flex-col items-center gap-2 text-center">
+                                <TeamCrest team={away} size="md" />
+                                <span className="w-full truncate text-xs font-bold text-white sm:text-sm">
+                                  {away.teamName}
+                                </span>
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
                     </div>
                   </div>
-                </article>
-              );
-            })}
-          </div>
+                ))}
+              </div>
+            );
+          })()
         )}
       </section>
 

@@ -16,6 +16,7 @@ import {
   replaceScheduleMatches,
   saveAppealDoc,
   saveMatchDoc,
+  saveMatchesBatch,
   saveTeamWithLogoLock,
   signOutFirebaseIfActive,
   subscribeLeagueData,
@@ -23,7 +24,12 @@ import {
 import type { AppealRecord, AuthSession, Match, RegisteredTeam } from './types/league';
 import { getCountdownParts, LEAGUE_START_DATE } from './utils/countdown';
 import { evaluateRingerStage, playDoubleAlertRinger } from './utils/ringer';
-import { applyAutoDraws, generateLeagueSchedule, ONE_DAY_MS } from './utils/scheduler';
+import {
+  applyAutoDraws,
+  generateLeagueSchedule,
+  needsDailyScheduleRebuild,
+  ONE_DAY_MS,
+} from './utils/scheduler';
 
 // Keep only local browser UI preferences in localStorage; all league data lives in Firestore
 const RINGER_STAGES_KEY = 'edls-ringer-stages-v1';
@@ -68,6 +74,48 @@ function loadRingerMuted(): boolean {
   }
 }
 
+function mergePreservedResults(existing: Match[], generated: Match[]): Match[] {
+  const usedIds = new Set<string>();
+  return generated.map((fresh) => {
+    const exact = existing.find(
+      (old) =>
+        !usedIds.has(old.id) &&
+        old.round === fresh.round &&
+        old.homeTeamId === fresh.homeTeamId &&
+        old.awayTeamId === fresh.awayTeamId
+    );
+    const fallback =
+      exact ??
+      existing.find(
+        (old) =>
+          !usedIds.has(old.id) &&
+          old.round === fresh.round &&
+          old.homeTeamId === fresh.awayTeamId &&
+          old.awayTeamId === fresh.homeTeamId
+      );
+    if (!fallback) return fresh;
+    const hasProgress =
+      fallback.status === 'final' ||
+      fallback.status === 'live' ||
+      fallback.autoDraw ||
+      fallback.resultUploadedByAdmin ||
+      (fallback.events && fallback.events.length > 0);
+    if (!hasProgress) return fresh;
+    usedIds.add(fallback.id);
+    return {
+      ...fresh,
+      homeScore: fallback.homeScore,
+      awayScore: fallback.awayScore,
+      status: fallback.status,
+      minute: fallback.minute,
+      autoDraw: fallback.autoDraw,
+      resultUploadedByAdmin: fallback.resultUploadedByAdmin,
+      postedByAdmin: Boolean(fallback.postedByAdmin || fallback.status === 'final'),
+      events: fallback.events ?? [],
+    };
+  });
+}
+
 export default function App() {
   useEffect(() => {
     cleanupLegacyLocalKeys();
@@ -105,6 +153,7 @@ export default function App() {
   const roleRef = useRef<AuthSession['role'] | null>(null);
   const persistingAutoDrawIdsRef = useRef<Set<string>>(new Set());
   const autoPostingScheduleRef = useRef(false);
+  const lastRebuiltKeyRef = useRef<string>('');
 
   useEffect(() => {
     matchesRef.current = matches;
@@ -176,19 +225,32 @@ export default function App() {
   // Strictly unlock fixtures ONLY when the 12:00 AM Sunday countdown finishes
   const leagueStarted = countdownFinished;
 
-  // Automatically generate and post Matchday 1 + Round 1 & 2 once 12:00 AM arrives (and >= 2 teams exist)
+  // Automatically generate & keep ALL registered teams grouped into daily matchdays (N/2 fixtures per matchday, zero repeats)
   useEffect(() => {
     if (!teamsLoaded || !matchesLoaded) return;
-    if (!countdownFinished || teams.length < 2 || matches.length > 0) return;
+    if (!countdownFinished || teams.length < 2) return;
     if (autoPostingScheduleRef.current) return;
+    if (!needsDailyScheduleRebuild(matches, teams)) return;
+
+    const hasPostedOrFinal = matches.some(
+      (m) => m.postedByAdmin || m.status === 'final' || m.autoDraw
+    );
+    // Allow auto-rebuild for anyone when empty/unposted, and for admin anytime (preserving uploaded scores!)
+    if (hasPostedOrFinal && session?.role !== 'admin') return;
+
+    const rebuildKey = `${teams.map((t) => t.id).sort().join(',')}|${matches.length}|${matches.filter((m) => m.status === 'final').length}`;
+    if (lastRebuiltKeyRef.current === rebuildKey) return;
+    lastRebuiltKeyRef.current = rebuildKey;
 
     autoPostingScheduleRef.current = true;
-    const nextSchedule = generateLeagueSchedule(teams, LEAGUE_START_DATE, false);
+    const prevIds = matches.map((m) => m.id);
+    const rawSchedule = generateLeagueSchedule(teams, LEAGUE_START_DATE, false);
+    const nextSchedule = mergePreservedResults(matches, rawSchedule);
     setMatches(nextSchedule);
-    void replaceScheduleMatches([], nextSchedule).finally(() => {
+    void replaceScheduleMatches(prevIds, nextSchedule).finally(() => {
       autoPostingScheduleRef.current = false;
     });
-  }, [teamsLoaded, matchesLoaded, countdownFinished, teams, matches.length]);
+  }, [teamsLoaded, matchesLoaded, countdownFinished, teams, matches, session?.role]);
 
   // Automatically reveal Matchday 1 view the moment the countdown finishes for waiting users
   useEffect(() => {
@@ -356,17 +418,21 @@ export default function App() {
 
     setTeams(nextTeams);
 
-    // Do NOT post fixtures before 12:00 AM — schedule auto-posts once countdown finishes
+    // Auto-build (or refresh unposted draft) daily per-team fixtures once countdown has started
+    const hasPostedOrFinal = matches.some(
+      (m) => m.postedByAdmin || m.status === 'final' || m.autoDraw
+    );
     if (
       !isEdit &&
       nextTeams.length >= 2 &&
       getCountdownParts().isComplete &&
-      matches.length === 0
+      (matches.length === 0 || !hasPostedOrFinal)
     ) {
       const nextSchedule = generateLeagueSchedule(nextTeams, LEAGUE_START_DATE, false);
+      const prevIds = matches.map((m) => m.id);
       setMatches(nextSchedule);
       setAlertedStagesByMatch({});
-      void replaceScheduleMatches([], nextSchedule);
+      void replaceScheduleMatches(prevIds, nextSchedule);
     }
 
     setUserTeamId(team.id);
@@ -416,7 +482,9 @@ export default function App() {
   const handleRegenerateSchedule = () => {
     if (session?.role !== 'admin' || teams.length < 2) return;
     if (!getCountdownParts().isComplete) return;
-    const nextSchedule = generateLeagueSchedule(teams, LEAGUE_START_DATE, false);
+    lastRebuiltKeyRef.current = '';
+    const rawSchedule = generateLeagueSchedule(teams, LEAGUE_START_DATE, false);
+    const nextSchedule = mergePreservedResults(matches, rawSchedule);
     setMatches(nextSchedule);
     setAlertedStagesByMatch({});
     void replaceScheduleMatches(
@@ -548,6 +616,34 @@ export default function App() {
       });
     }
     void saveMatchDoc(updated);
+  };
+
+  const handlePostMatchdayFixtures = (matchday: number) => {
+    if (session?.role !== 'admin') return;
+    if (!getCountdownParts().isComplete) return;
+    const now = new Date();
+    const deadlineIso = new Date(now.getTime() + ONE_DAY_MS).toISOString();
+    const releasedIso = now.toISOString();
+
+    const toPost = matches.filter(
+      (m) => m.matchday === matchday && m.status !== 'final' && !m.postedByAdmin
+    );
+    if (toPost.length === 0) return;
+
+    const updatedById = new Map<string, Match>();
+    const updatedList: Match[] = toPost.map((m) => {
+      const next: Match = {
+        ...m,
+        postedByAdmin: true,
+        releasedAt: releasedIso,
+        deadlineAt: deadlineIso,
+      };
+      updatedById.set(m.id, next);
+      return next;
+    });
+
+    setMatches((prev) => prev.map((m) => updatedById.get(m.id) ?? m));
+    void saveMatchesBatch(updatedList);
   };
 
   const handleSaveMatch = (savedMatch: Match, isNew: boolean) => {
@@ -749,6 +845,7 @@ export default function App() {
             onSaveMatch={handleSaveMatch}
             onDeleteMatch={handleDeleteMatch}
             onTogglePostFixture={handleTogglePostFixture}
+            onPostMatchdayFixtures={handlePostMatchdayFixtures}
             openUploadSignal={uploadTabSignal}
             onSubmitAppeal={handleSubmitAppeal}
             onRemoveRegisteredTeam={handleRemoveRegisteredTeam}
