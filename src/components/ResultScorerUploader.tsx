@@ -115,17 +115,19 @@ export function ResultScorerUploader({
 
   if (!fixturesUnlocked) {
     return (
-      <div className="mt-6 flex flex-col items-center rounded-xl border border-[var(--color-gold-line)] bg-[var(--color-surface)] p-8 text-center">
-        <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--color-gold-soft)] text-[var(--color-gold)]">
+      <div className="studio-card mt-6 flex flex-col items-center rounded-2xl p-8 text-center">
+        <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
           <Lock className="h-6 w-6" aria-hidden="true" />
         </div>
-        <h2 className="font-display mt-4 text-3xl font-bold tracking-tight text-white">
+        <h2 className="font-display mt-4 text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--color-navy)]">
           Match Fixtures Locked Until 12:00 AM
         </h2>
         <p className="mx-auto mt-2 max-w-md text-sm text-[var(--color-ink-muted)]">
           Admin cannot post match fixtures, scores, or scorers before kickoff at{' '}
-          <strong className="font-semibold text-white">12:00 AM on Sunday, Dec 20</strong>.
-          Uploading unlocks automatically once the countdown reaches zero.
+          <strong className="font-semibold text-[var(--color-navy)]">
+            12:00 AM on Sunday, Dec 20
+          </strong>
+          . Uploading unlocks automatically once the countdown reaches zero.
         </p>
         <div className="mt-6 w-full max-w-[420px]">
           <CountdownTimer size="md" label="Unlocks Automatically at 12:00 AM" />
@@ -136,11 +138,11 @@ export function ResultScorerUploader({
 
   if (teams.length < 2) {
     return (
-      <div className="mt-6 rounded-xl border border-[var(--color-gold-line)] bg-[var(--color-surface)] p-8 text-center">
-        <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--color-gold-soft)] text-[var(--color-gold)]">
+      <div className="studio-card mt-6 rounded-2xl p-8 text-center">
+        <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
           <Upload className="h-6 w-6" aria-hidden="true" />
         </div>
-        <h2 className="font-display mt-4 text-3xl font-bold tracking-tight text-white">
+        <h2 className="font-display mt-4 text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--color-navy)]">
           Upload Match Results &amp; Scorers
         </h2>
         <p className="mx-auto mt-2 max-w-md text-sm text-[var(--color-ink-muted)]">
@@ -150,7 +152,7 @@ export function ResultScorerUploader({
         <button
           type="button"
           onClick={onGoToRegisterTeam}
-          className="mt-5 inline-flex items-center gap-2 rounded-md bg-[var(--color-gold)] px-5 py-2.5 text-sm font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)]"
+          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[var(--color-accent-hover)]"
         >
           <Users className="h-4 w-4" aria-hidden="true" />
           <span>Register Teams</span>
@@ -288,14 +290,17 @@ export function ResultScorerUploader({
     );
   };
 
+  const fieldCls =
+    'w-full rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-navy)] focus:border-[var(--color-accent)] focus:bg-white focus:outline-none disabled:opacity-50';
+
   return (
     <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* Match Picker Sidebar */}
-      <aside className="rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 lg:col-span-4">
+      <aside className="studio-card rounded-2xl p-4 lg:col-span-4">
         <div className="flex items-center justify-between gap-2 border-b border-[var(--color-line)] pb-3">
           <div className="flex items-center gap-2">
-            <Upload className="h-4 w-4 text-[var(--color-gold)]" aria-hidden="true" />
-            <h2 className="font-display text-xl font-bold tracking-tight text-white">
+            <Upload className="h-4 w-4 text-[var(--color-accent)]" aria-hidden="true" />
+            <h2 className="font-display text-lg font-extrabold tracking-tight text-[var(--color-navy)]">
               Select Fixture
             </h2>
           </div>
@@ -306,10 +311,10 @@ export function ResultScorerUploader({
               setSuccessMsg('');
               setError('');
             }}
-            className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap ${
               selectedId === 'new'
-                ? 'border-[var(--color-gold)] bg-[var(--color-gold)] text-[#0A0E0C]'
-                : 'border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] text-[var(--color-gold)] hover:bg-[var(--color-gold)] hover:text-[#0A0E0C]'
+                ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                : 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white'
             }`}
           >
             <Plus className="h-3 w-3" aria-hidden="true" />
@@ -317,65 +322,97 @@ export function ResultScorerUploader({
           </button>
         </div>
 
-        <div className="mt-3 max-h-[520px] space-y-1.5 overflow-y-auto pr-1">
+        <div className="mt-3 max-h-[540px] space-y-4 overflow-y-auto pr-1">
           {sortedMatches.length === 0 ? (
             <p className="py-4 text-xs text-[var(--color-ink-muted)]">
               No scheduled fixtures yet. Click &ldquo;+ New&rdquo; to upload a match result.
             </p>
           ) : (
-            sortedMatches.map((m) => {
-              const h = teamsById.get(m.homeTeamId);
-              const a = teamsById.get(m.awayTeamId);
-              if (!h || !a) return null;
-              const isSelected = selectedId === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedId(m.id);
-                    setSuccessMsg('');
-                  }}
-                  className={`w-full rounded-lg border px-3 py-2.5 text-left transition-colors ${
-                    isSelected
-                      ? 'border-[var(--color-gold)] bg-[var(--color-gold-soft)]'
-                      : 'border-[var(--color-line)] bg-[var(--color-canvas)] hover:border-[var(--color-line-strong)]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-mono-num font-semibold text-white">
-                      R{m.round} · MD {m.matchday}
-                    </span>
-                    <span
-                      className={`font-mono-num font-medium ${
-                        m.autoDraw
-                          ? 'text-[var(--color-gold)]'
-                          : m.status === 'final'
-                            ? 'text-[var(--color-pitch)]'
-                            : m.status === 'live'
-                              ? 'text-[var(--color-live)]'
-                              : 'text-[var(--color-ink-subtle)]'
-                      }`}
-                    >
-                      {m.autoDraw
-                        ? 'Auto-Draw'
+            (() => {
+              const awaiting = sortedMatches.filter((m) => m.status !== 'final');
+              const completed = sortedMatches
+                .filter((m) => m.status === 'final')
+                .sort((a, b) => b.matchday - a.matchday);
+
+              const renderItem = (m: Match) => {
+                const h = teamsById.get(m.homeTeamId);
+                const a = teamsById.get(m.awayTeamId);
+                if (!h || !a) return null;
+                const isSelected = selectedId === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedId(m.id);
+                      setSuccessMsg('');
+                    }}
+                    className={`w-full rounded-xl border px-3 py-2.5 text-left transition-all ${
+                      isSelected
+                        ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] ring-1 ring-[var(--color-accent)]/30'
                         : m.status === 'final'
-                          ? `${m.homeScore}–${m.awayScore} FT`
-                          : m.status === 'live'
-                            ? `${m.homeScore}–${m.awayScore} (${m.minute}')`
-                            : 'Pending'}
-                    </span>
-                  </div>
-                  <p className="mt-1 truncate text-xs font-medium text-white/90">
-                    {h.teamName} vs {a.teamName}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-[var(--color-ink-subtle)]">
-                    {formatMatchDate(m.date)} · {m.events.length}{' '}
-                    {m.events.length === 1 ? 'scorer' : 'scorers'}
-                  </p>
-                </button>
+                          ? 'border-emerald-200 bg-[var(--color-pitch-soft)]/50 hover:border-emerald-400'
+                          : 'border-[var(--color-line)] bg-[var(--color-surface-elevated)] hover:border-[var(--color-line-strong)] hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-mono-num font-bold text-[var(--color-navy)]">
+                        R{m.round} · MD {m.matchday}
+                      </span>
+                      <span
+                        className={`font-mono-num font-semibold ${
+                          m.autoDraw
+                            ? 'text-[var(--color-warn)]'
+                            : m.status === 'final'
+                              ? 'text-[var(--color-pitch)]'
+                              : m.status === 'live'
+                                ? 'text-[var(--color-live)]'
+                                : 'text-[var(--color-ink-subtle)]'
+                        }`}
+                      >
+                        {m.autoDraw
+                          ? 'Auto-Draw'
+                          : m.status === 'final'
+                            ? `${m.homeScore}–${m.awayScore} FT`
+                            : m.status === 'live'
+                              ? `${m.homeScore}–${m.awayScore} (${m.minute}')`
+                              : m.postedByAdmin
+                                ? 'Posted · Pending'
+                                : 'Pending'}
+                      </span>
+                    </div>
+                    <p className="mt-1 truncate text-xs font-semibold text-[var(--color-navy)]">
+                      {h.teamName} vs {a.teamName}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[var(--color-ink-subtle)]">
+                      {formatMatchDate(m.date)} · {m.events.length}{' '}
+                      {m.events.length === 1 ? 'scorer' : 'scorers'}
+                    </p>
+                  </button>
+                );
+              };
+
+              return (
+                <>
+                  {awaiting.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-[var(--color-accent)]">
+                        Unplayed / Awaiting Results ({awaiting.length})
+                      </p>
+                      {awaiting.map(renderItem)}
+                    </div>
+                  )}
+                  {completed.length > 0 && (
+                    <div className="space-y-1.5 border-t border-[var(--color-line)] pt-3">
+                      <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-[var(--color-pitch)]">
+                        Played &amp; Completed ({completed.length})
+                      </p>
+                      {completed.map(renderItem)}
+                    </div>
+                  )}
+                </>
               );
-            })
+            })()
           )}
         </div>
       </aside>
@@ -383,15 +420,15 @@ export function ResultScorerUploader({
       {/* Main Upload Form */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-xl border border-[var(--color-gold-line)] bg-[var(--color-surface)] p-5 sm:p-6 lg:col-span-8"
+        className="studio-card rounded-2xl p-5 sm:p-6 lg:col-span-8"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-line)] pb-4">
           <div className="flex items-center gap-3">
-            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-gold)] text-[#0A0E0C]">
+            <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--color-navy)] text-white shadow-sm">
               <Upload className="h-5 w-5" aria-hidden="true" />
             </span>
             <div>
-              <h2 className="font-display text-2xl font-bold leading-none tracking-tight text-white sm:text-3xl">
+              <h2 className="font-display text-xl font-extrabold leading-none tracking-tight text-[var(--color-navy)] sm:text-2xl">
                 {isNew ? 'Post New Match Result & Scorers' : 'Upload Match Result & Scorers'}
               </h2>
               <p className="mt-1 text-xs text-[var(--color-ink-muted)]">
@@ -408,7 +445,7 @@ export function ResultScorerUploader({
                 setSelectedId('new');
                 setSuccessMsg('');
               }}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--color-line-strong)] px-3 py-1.5 text-xs font-medium text-[var(--color-live)] transition-colors hover:bg-[var(--color-live-soft)] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-[var(--color-live-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--color-live)] transition-colors hover:bg-red-100 whitespace-nowrap"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Delete Match</span>
@@ -417,12 +454,12 @@ export function ResultScorerUploader({
         </div>
 
         {error && (
-          <div className="mt-4 rounded-md border border-red-400/40 bg-[var(--color-live-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-live)]">
+          <div className="mt-4 rounded-lg border border-red-200 bg-[var(--color-live-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-live)]">
             {error}
           </div>
         )}
         {successMsg && (
-          <div className="mt-4 flex items-center gap-2 rounded-md border border-[var(--color-pitch)]/40 bg-[var(--color-pitch-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--color-pitch)]">
+          <div className="mt-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-[var(--color-pitch-soft)] px-3.5 py-2.5 text-xs font-semibold text-[var(--color-pitch)]">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{successMsg}</span>
           </div>
@@ -431,20 +468,20 @@ export function ResultScorerUploader({
         {/* Match Metadata */}
         <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+            <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
               Round
             </label>
             <select
               value={round}
               onChange={(e) => setRound(Number(e.target.value) as 1 | 2)}
-              className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white"
+              className={fieldCls}
             >
               <option value={1}>Round 1</option>
               <option value={2}>Round 2</option>
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+            <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
               Matchday
             </label>
             <input
@@ -453,11 +490,11 @@ export function ResultScorerUploader({
               max={99}
               value={matchday}
               onChange={(e) => setMatchday(Number(e.target.value))}
-              className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 font-mono-num text-sm text-white"
+              className={`${fieldCls} font-mono-num`}
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+            <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
               Status
             </label>
             <select
@@ -473,7 +510,7 @@ export function ResultScorerUploader({
                   setAwayScore(0);
                 }
               }}
-              className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white"
+              className={fieldCls}
             >
               <option value="final">Full Time</option>
               <option value="live">Live</option>
@@ -481,7 +518,7 @@ export function ResultScorerUploader({
             </select>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+            <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
               Minute
             </label>
             <input
@@ -491,16 +528,15 @@ export function ResultScorerUploader({
               disabled={status !== 'live'}
               value={minute}
               onChange={(e) => setMinute(Number(e.target.value))}
-              className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 font-mono-num text-sm text-white disabled:opacity-45"
+              className={`${fieldCls} font-mono-num`}
             />
           </div>
         </div>
 
-        {/* Scoreboard Card */}
-        <div className="mt-5 rounded-xl border border-[var(--color-line)] bg-[var(--color-canvas)] p-4 sm:p-5">
+        {/* High-Contrast Broadcast Scoreboard Input Card */}
+        <div className="studio-hero-panel mt-5 rounded-2xl p-5 sm:p-6 text-white shadow-inner">
           <div className="grid grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] landscape:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
-            {/* Home */}
-            <div className="flex flex-col items-center gap-2 text-center">
+            <div className="flex flex-col items-center gap-2.5 text-center">
               {homeTeam && <TeamCrest team={homeTeam} size="md" />}
               <select
                 value={homeTeamId}
@@ -511,10 +547,10 @@ export function ResultScorerUploader({
                   const found = teamsById.get(id);
                   if (found && isNew) setVenue(found.stadium);
                 }}
-                className="w-full max-w-[200px] rounded-md border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-2.5 py-1.5 text-center text-xs font-semibold text-white disabled:opacity-75"
+                className="w-full max-w-[200px] rounded-lg border border-white/25 bg-white/10 px-2.5 py-1.5 text-center text-xs font-semibold text-white disabled:opacity-80"
               >
                 {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
+                  <option key={t.id} value={t.id} className="text-[var(--color-navy)]">
                     {t.teamName}
                   </option>
                 ))}
@@ -527,25 +563,24 @@ export function ResultScorerUploader({
                 value={homeScore}
                 onChange={(e) => setHomeScore(Number(e.target.value))}
                 aria-label="Home team goals"
-                className="w-20 rounded-lg border border-[var(--color-gold-line)] bg-[var(--color-surface)] px-2 py-2 text-center font-display font-mono-num text-3xl font-bold text-white disabled:opacity-45"
+                className="w-20 rounded-xl border border-white/25 bg-white px-2 py-2 text-center font-display font-mono-num text-3xl font-extrabold text-[var(--color-navy)] shadow-sm disabled:opacity-50"
               />
             </div>
 
-            <span className="text-center font-display text-2xl font-bold text-[var(--color-ink-subtle)]">
+            <span className="text-center font-display text-2xl font-extrabold text-blue-300">
               —
             </span>
 
-            {/* Away */}
-            <div className="flex flex-col items-center gap-2 text-center">
+            <div className="flex flex-col items-center gap-2.5 text-center">
               {awayTeam && <TeamCrest team={awayTeam} size="md" />}
               <select
                 value={awayTeamId}
                 disabled={!isNew}
                 onChange={(e) => setAwayTeamId(e.target.value)}
-                className="w-full max-w-[200px] rounded-md border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-2.5 py-1.5 text-center text-xs font-semibold text-white disabled:opacity-75"
+                className="w-full max-w-[200px] rounded-lg border border-white/25 bg-white/10 px-2.5 py-1.5 text-center text-xs font-semibold text-white disabled:opacity-80"
               >
                 {teams.map((t) => (
-                  <option key={t.id} value={t.id}>
+                  <option key={t.id} value={t.id} className="text-[var(--color-navy)]">
                     {t.teamName}
                   </option>
                 ))}
@@ -558,7 +593,7 @@ export function ResultScorerUploader({
                 value={awayScore}
                 onChange={(e) => setAwayScore(Number(e.target.value))}
                 aria-label="Away team goals"
-                className="w-20 rounded-lg border border-[var(--color-gold-line)] bg-[var(--color-surface)] px-2 py-2 text-center font-display font-mono-num text-3xl font-bold text-white disabled:opacity-45"
+                className="w-20 rounded-xl border border-white/25 bg-white px-2 py-2 text-center font-display font-mono-num text-3xl font-extrabold text-[var(--color-navy)] shadow-sm disabled:opacity-50"
               />
             </div>
           </div>
@@ -566,10 +601,10 @@ export function ResultScorerUploader({
 
         {/* Goal Scorers & Assists Logger */}
         {status !== 'scheduled' && homeTeam && awayTeam && (
-          <div className="mt-5 rounded-xl border border-[var(--color-line)] bg-[var(--color-canvas)] p-4">
+          <div className="mt-5 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface-elevated)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
-                <Target className="h-4 w-4 text-[var(--color-gold)]" aria-hidden="true" />
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-navy)]">
+                <Target className="h-4 w-4 text-[var(--color-accent)]" aria-hidden="true" />
                 <span>Goal Scorers &amp; Assists ({events.length})</span>
               </div>
               <span className="text-[11px] text-[var(--color-ink-subtle)]">
@@ -584,10 +619,10 @@ export function ResultScorerUploader({
                   return (
                     <li
                       key={ev.id}
-                      className="flex items-center justify-between gap-3 rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs"
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[var(--color-line)] bg-white px-3 py-2 text-xs"
                     >
                       <span className="truncate">
-                        <span className="font-semibold text-white">{ev.player}</span>
+                        <span className="font-semibold text-[var(--color-navy)]">{ev.player}</span>
                         {ev.assist && (
                           <span className="text-[var(--color-ink-muted)]">
                             {' '}
@@ -598,7 +633,7 @@ export function ResultScorerUploader({
                           {' '}
                           · {team?.teamName ?? team?.code} ·{' '}
                         </span>
-                        <span className="font-mono-num font-semibold text-[var(--color-gold)]">
+                        <span className="font-mono-num font-bold text-[var(--color-accent)]">
                           {ev.minute}&apos;
                         </span>
                       </span>
@@ -623,7 +658,7 @@ export function ResultScorerUploader({
                 maxLength={40}
                 onChange={(e) => setScorerName(e.target.value)}
                 placeholder="Scorer name"
-                className="col-span-2 w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-xs text-white placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-gold)] focus:outline-none"
+                className="col-span-2 w-full rounded-lg border border-[var(--color-line-strong)] bg-white px-3 py-2 text-xs text-[var(--color-navy)] placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
               />
               <input
                 type="text"
@@ -631,7 +666,7 @@ export function ResultScorerUploader({
                 maxLength={40}
                 onChange={(e) => setAssistName(e.target.value)}
                 placeholder="Assist (optional)"
-                className="col-span-2 w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-3 py-2 text-xs text-white placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-gold)] focus:outline-none"
+                className="col-span-2 w-full rounded-lg border border-[var(--color-line-strong)] bg-white px-3 py-2 text-xs text-[var(--color-navy)] placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-accent)] focus:outline-none"
               />
               <select
                 value={
@@ -641,7 +676,7 @@ export function ResultScorerUploader({
                 }
                 onChange={(e) => setScorerTeamId(e.target.value)}
                 aria-label="Scoring team"
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-2 py-2 text-xs text-white"
+                className="w-full rounded-lg border border-[var(--color-line-strong)] bg-white px-2 py-2 text-xs text-[var(--color-navy)]"
               >
                 <option value={homeTeam.id}>{homeTeam.code}</option>
                 <option value={awayTeam.id}>{awayTeam.code}</option>
@@ -654,14 +689,14 @@ export function ResultScorerUploader({
                 onChange={(e) => setScorerMinute(Number(e.target.value))}
                 aria-label="Goal minute"
                 placeholder="Min"
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-surface)] px-2 py-2 font-mono-num text-xs text-white"
+                className="w-full rounded-lg border border-[var(--color-line-strong)] bg-white px-2 py-2 font-mono-num text-xs text-[var(--color-navy)]"
               />
             </div>
 
             <button
               type="button"
               onClick={handleAddGoal}
-              className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] px-4 py-2 text-xs font-semibold text-[var(--color-gold)] transition-colors hover:bg-[var(--color-gold)] hover:text-[#0A0E0C]"
+              className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] px-4 py-2 text-xs font-bold text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent)] hover:text-white"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Add Goal Scorer &amp; Assist</span>
@@ -672,29 +707,29 @@ export function ResultScorerUploader({
         {/* Date / Kickoff / Venue */}
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+            <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
               Date
             </label>
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 font-mono-num text-xs text-white"
+              className={`${fieldCls} font-mono-num text-xs`}
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+            <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
               Kickoff
             </label>
             <input
               type="time"
               value={kickoff}
               onChange={(e) => setKickoff(e.target.value)}
-              className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 font-mono-num text-xs text-white"
+              className={`${fieldCls} font-mono-num text-xs`}
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+            <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
               Venue
             </label>
             <input
@@ -703,7 +738,7 @@ export function ResultScorerUploader({
               maxLength={60}
               onChange={(e) => setVenue(e.target.value)}
               placeholder="Stadium name"
-              className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-xs text-white"
+              className={`${fieldCls} text-xs`}
             />
           </div>
         </div>
@@ -711,7 +746,7 @@ export function ResultScorerUploader({
         <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-[var(--color-line)] pt-4">
           <button
             type="submit"
-            className="inline-flex items-center gap-2 rounded-md bg-[var(--color-gold)] px-5 py-2.5 text-sm font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)]"
+            className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[var(--color-accent-hover)]"
           >
             <Upload className="h-4 w-4" aria-hidden="true" />
             <span>{isNew ? 'Upload Result & Scorers' : 'Save Result & Scorers'}</span>

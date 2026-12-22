@@ -46,10 +46,10 @@ export function TeamCrest({ team, size = 'md' }: TeamCrestProps) {
   const clipId = `crest-${team.id}-${size}-${reactId}`;
   const path = getShapePath(shape);
   const label = (team.code || 'EDL').toUpperCase().slice(0, 3);
-  const rim = team.accentColor ?? '#F5B942';
+  const rim = team.accentColor ?? '#1D4ED8';
   const isLightPrimary = getLuminance(team.primaryColor) > 0.62;
-  const textColor = isLightPrimary ? '#0F172A' : '#FFFFFF';
-  const textStroke = isLightPrimary ? 'rgba(255,255,255,0.45)' : 'rgba(0,0,0,0.55)';
+  const textColor = isLightPrimary ? '#0B1324' : '#FFFFFF';
+  const textStroke = isLightPrimary ? 'rgba(255,255,255,0.45)' : 'rgba(11,19,36,0.5)';
 
   return (
     <svg
@@ -58,7 +58,7 @@ export function TeamCrest({ team, size = 'md' }: TeamCrestProps) {
       viewBox="0 0 44 44"
       fill="none"
       aria-hidden="true"
-      className="shrink-0 drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]"
+      className="shrink-0 drop-shadow-[0_3px_6px_rgba(11,19,36,0.22)]"
     >
       <defs>
         <clipPath id={clipId}>
@@ -99,31 +99,29 @@ export function TeamCrest({ team, size = 'md' }: TeamCrestProps) {
           </>
         )}
 
-        <rect x="0" y="0" width="44" height="17" fill="#FFFFFF" fillOpacity="0.09" />
+        <rect x="0" y="0" width="44" height="17" fill="#FFFFFF" fillOpacity="0.12" />
       </g>
 
-      <path d={path} stroke={rim} strokeWidth="2" />
+      <path d={path} stroke={rim} strokeWidth="2.1" />
 
-      {/* Inner subtle badge ring for circle crests */}
       {shape === 'circle' && (
         <circle
           cx="22"
           cy="22"
           r="15.5"
           stroke={rim}
-          strokeOpacity="0.5"
+          strokeOpacity="0.55"
           strokeWidth="0.9"
         />
       )}
 
-      {/* High-contrast monogram pill strip so 3-letter club code always pops */}
       <rect
         x="7"
         y="15.5"
         width="30"
         height="13"
-        rx="2"
-        fill={isLightPrimary ? 'rgba(255,255,255,0.88)' : 'rgba(6,10,9,0.72)'}
+        rx="2.5"
+        fill={isLightPrimary ? 'rgba(255,255,255,0.9)' : 'rgba(11,19,36,0.78)'}
       />
       <text
         x="22"
@@ -132,10 +130,10 @@ export function TeamCrest({ team, size = 'md' }: TeamCrestProps) {
         fill={textColor}
         stroke={textStroke}
         strokeWidth="0.25"
-        fontSize="10.5"
-        fontWeight="700"
-        fontFamily="Barlow Condensed, sans-serif"
-        letterSpacing="0.08em"
+        fontSize="10"
+        fontWeight="800"
+        fontFamily="Archivo, sans-serif"
+        letterSpacing="0.06em"
       >
         {label}
       </text>

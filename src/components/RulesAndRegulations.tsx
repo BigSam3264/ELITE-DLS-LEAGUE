@@ -105,11 +105,11 @@ const RULE_SECTIONS: RuleSection[] = [
 function RulesBody({ compact = false }: { compact?: boolean }) {
   return (
     <div className={compact ? 'space-y-4' : 'space-y-6'}>
-      <p className="text-sm leading-relaxed text-white/85">
+      <p className="text-sm leading-relaxed text-[var(--color-ink-muted)]">
         Welcome to the league, managers! This tournament is strictly for serious players who are
         ready to compete, show sportsmanship and fight for the trophy. Every manager is expected to
         follow the rules.{' '}
-        <strong className="font-semibold text-[var(--color-gold)]">No excuses!</strong>
+        <strong className="font-bold text-[var(--color-navy)]">No excuses!</strong>
       </p>
 
       <div
@@ -126,39 +126,51 @@ function RulesBody({ compact = false }: { compact?: boolean }) {
               key={section.number}
               className={`rounded-xl border p-4 sm:p-5 ${
                 section.critical
-                  ? 'border-[var(--color-live)]/45 bg-[var(--color-live-soft)]/55'
-                  : 'border-[var(--color-line)] bg-[var(--color-canvas)]/75'
+                  ? 'border-red-200 bg-[var(--color-live-soft)]'
+                  : 'border-[var(--color-line)] bg-[var(--color-surface-elevated)]'
               } ${!compact && section.number === 7 ? 'md:col-span-2' : ''}`}
             >
-              <div className="flex items-center gap-2.5 border-b border-white/10 pb-2.5">
+              <div
+                className={`flex items-center gap-2.5 border-b pb-2.5 ${
+                  section.critical ? 'border-red-200' : 'border-[var(--color-line)]'
+                }`}
+              >
                 <span
-                  className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${
+                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
                     section.critical
-                      ? 'bg-[var(--color-live)]/20 text-[var(--color-live)]'
-                      : 'bg-[var(--color-gold-soft)] text-[var(--color-gold)]'
+                      ? 'bg-[var(--color-live)] text-white'
+                      : 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
                   }`}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
                 </span>
-                <h3 className="font-display text-lg font-bold tracking-wide text-white sm:text-xl">
+                <h3 className="font-display text-base font-extrabold tracking-tight text-[var(--color-navy)] sm:text-lg">
                   {section.number}. {section.title}
                 </h3>
               </div>
 
               {section.intro && (
-                <p className="mt-3 text-xs font-semibold text-white/90">{section.intro}</p>
+                <p className="mt-3 text-xs font-semibold text-[var(--color-navy)]">
+                  {section.intro}
+                </p>
               )}
 
               <ul className="mt-3 space-y-2 text-xs leading-relaxed text-[var(--color-ink-muted)] sm:text-[13px]">
                 {section.bullets.map((bullet) => (
-                  <li key={bullet} className="flex items-start gap-2">
+                  <li key={bullet} className="flex items-start gap-2.5">
                     <span
                       aria-hidden="true"
                       className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                        section.critical ? 'bg-[var(--color-live)]' : 'bg-[var(--color-gold)]'
+                        section.critical ? 'bg-[var(--color-live)]' : 'bg-[var(--color-accent)]'
                       }`}
                     />
-                    <span className={section.critical && bullet.includes('fourth') ? 'font-bold text-white' : ''}>
+                    <span
+                      className={
+                        section.critical && bullet.includes('fourth')
+                          ? 'font-bold text-[var(--color-live)]'
+                          : ''
+                      }
+                    >
                       {bullet}
                     </span>
                   </li>
@@ -170,24 +182,24 @@ function RulesBody({ compact = false }: { compact?: boolean }) {
       </div>
 
       {/* Final Warning Callout */}
-      <div className="rounded-xl border border-[var(--color-live)]/55 bg-gradient-to-br from-[#230E0E] via-[#120A0A] to-[#1A1308] p-5">
-        <div className="flex items-center gap-2 text-xs font-bold tracking-wide text-[var(--color-live)]">
+      <div className="rounded-xl bg-[var(--color-navy)] p-5 sm:p-6 text-white shadow-sm">
+        <div className="flex items-center gap-2 text-xs font-bold tracking-wider text-rose-300">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>FINAL WARNING</span>
         </div>
-        <p className="mt-2 text-sm leading-relaxed text-white/90">
+        <p className="mt-2 text-sm leading-relaxed text-slate-200">
           This is a competitive league, not a playground. Respect the game, respect your opponents
           and respect the rules.
         </p>
-        <p className="font-display mt-3 text-lg font-bold tracking-tight text-[var(--color-gold)] sm:text-xl">
+        <p className="font-display mt-3 text-lg font-extrabold tracking-tight text-white sm:text-xl">
           3 TIMES NETWORK DISCONNECTION = AUTOMATIC FORFEIT. NO 4TH CHANCE!
         </p>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3 text-xs font-bold tracking-wide text-white">
-          <span className="inline-flex items-center gap-1.5 text-[var(--color-gold)]">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-3 text-xs font-bold tracking-wide">
+          <span className="inline-flex items-center gap-1.5 text-blue-300">
             <Trophy className="h-4 w-4" aria-hidden="true" />
             <span>LET THE BEST MANAGER WIN!</span>
           </span>
-          <span className="text-[var(--color-pitch)]">GOOD LUCK TO ALL MANAGERS!</span>
+          <span className="text-emerald-300">GOOD LUCK TO ALL MANAGERS!</span>
         </div>
       </div>
     </div>
@@ -209,16 +221,16 @@ export function RulesAndRegulationsSection({
     <section
       id={id}
       aria-labelledby={`${id}-title`}
-      className={`rounded-2xl border border-[var(--color-gold-line)] bg-[var(--color-surface)] p-5 sm:p-7 ${className}`}
+      className={`studio-card rounded-2xl p-5 sm:p-7 ${className}`}
     >
       <div className="mb-5 border-b border-[var(--color-line)] pb-4">
-        <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--color-gold)]">
+        <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--color-accent)]">
           <Gavel className="h-4 w-4" aria-hidden="true" />
           <span>{eyebrow}</span>
         </div>
         <h2
           id={`${id}-title`}
-          className="font-display mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-4xl"
+          className="font-display mt-1.5 text-2xl font-extrabold tracking-tight text-[var(--color-navy)] sm:text-3xl [text-wrap:balance]"
         >
           DREAM LEAGUE SOCCER (DLS) TOURNAMENT – OFFICIAL RULES &amp; REGULATIONS
         </h2>
@@ -248,7 +260,7 @@ export function RulesModal({ isOpen, onAcknowledge }: RulesModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-5 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1324]/65 p-3 sm:p-5 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="rules-modal-title"
@@ -256,16 +268,16 @@ export function RulesModal({ isOpen, onAcknowledge }: RulesModalProps) {
         if (e.target === e.currentTarget) onAcknowledge();
       }}
     >
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--color-gold-line)] bg-[var(--color-surface)] shadow-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--color-line)] bg-white shadow-2xl">
         <div className="flex items-start justify-between gap-3 border-b border-[var(--color-line)] px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-gold)]">
+            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-accent)]">
               <Gavel className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Please Read Before Checking Fixtures</span>
             </div>
             <h2
               id="rules-modal-title"
-              className="font-display mt-1 text-xl font-bold leading-tight tracking-tight text-white sm:text-2xl"
+              className="font-display mt-1 text-xl font-extrabold leading-tight tracking-tight text-[var(--color-navy)] sm:text-2xl"
             >
               DREAM LEAGUE SOCCER (DLS) TOURNAMENT – OFFICIAL RULES &amp; REGULATIONS
             </h2>
@@ -274,7 +286,7 @@ export function RulesModal({ isOpen, onAcknowledge }: RulesModalProps) {
             type="button"
             onClick={onAcknowledge}
             aria-label="Close rules dialog"
-            className="shrink-0 rounded-md p-1.5 text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-surface-subtle)] hover:text-white"
+            className="shrink-0 rounded-lg p-1.5 text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-navy)]"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -284,14 +296,14 @@ export function RulesModal({ isOpen, onAcknowledge }: RulesModalProps) {
           <RulesBody compact />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-line)] bg-[var(--color-canvas)]/70 px-5 py-3.5 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--color-line)] bg-[var(--color-surface-elevated)] px-5 py-3.5 sm:px-6">
           <span className="text-[11px] font-medium text-[var(--color-ink-muted)]">
             3 network disconnections = automatic forfeit. No 4th chance!
           </span>
           <button
             type="button"
             onClick={onAcknowledge}
-            className="inline-flex items-center gap-2 rounded-md bg-[var(--color-gold)] px-5 py-2.5 text-xs font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)] sm:text-sm whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[var(--color-accent-hover)] sm:text-sm whitespace-nowrap"
           >
             <span>I Understand &amp; Continue</span>
           </button>

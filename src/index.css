@@ -1,28 +1,47 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Barlow Condensed", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-canvas: #060A09;
-  --color-surface: #0D1412;
-  --color-surface-elevated: #121C19;
-  --color-surface-subtle: #16221E;
-  --color-ink: #F4F6F5;
-  --color-ink-muted: #9BA8A1;
-  --color-ink-subtle: #6F7D76;
-  --color-line: rgba(255, 255, 255, 0.1);
-  --color-line-strong: rgba(255, 255, 255, 0.18);
-  --color-gold: #F5B942;
-  --color-gold-hover: #E5A72B;
-  --color-gold-soft: rgba(245, 185, 66, 0.12);
-  --color-gold-line: rgba(245, 185, 66, 0.35);
-  --color-pitch: #10B981;
-  --color-pitch-hover: #059669;
-  --color-pitch-soft: rgba(16, 185, 129, 0.12);
-  --color-live: #F87171;
-  --color-live-soft: rgba(239, 68, 68, 0.14);
+  /* Matchday Studio Daylight Palette */
+  --color-canvas: #F2F4F8;
+  --color-surface: #FFFFFF;
+  --color-surface-elevated: #F8FAFC;
+  --color-surface-subtle: #E8EDF4;
+
+  /* Typography Ink Hierarchy */
+  --color-ink: #0B1324;
+  --color-ink-muted: #475569;
+  --color-ink-subtle: #64748B;
+
+  /* Hairlines */
+  --color-line: #DCE3EC;
+  --color-line-strong: #C5D0DF;
+
+  /* Primary Championship Cobalt Accent (replaces legacy gold) */
+  --color-accent: #1D4ED8;
+  --color-accent-hover: #1E40AF;
+  --color-accent-soft: #EFF6FF;
+  --color-accent-line: #BFDBFE;
+
+  /* Legacy alias mapped cleanly to Royal Cobalt */
+  --color-gold: #1D4ED8;
+  --color-gold-hover: #1E40AF;
+  --color-gold-soft: #EFF6FF;
+  --color-gold-line: #BFDBFE;
+
+  /* Semantic Sports Colors */
+  --color-pitch: #047857;
+  --color-pitch-hover: #065F46;
+  --color-pitch-soft: #ECFDF5;
+  --color-live: #C81E3A;
+  --color-live-soft: #FEF2F2;
+  --color-warn: #B45309;
+  --color-warn-soft: #FFFBEB;
+  --color-navy: #0B1324;
+  --color-navy-soft: #13203A;
 }
 
 @layer base {
@@ -38,6 +57,10 @@
 
   body {
     background-color: var(--color-canvas);
+    background-image:
+      radial-gradient(circle at 12% 0%, rgba(29, 78, 216, 0.05), transparent 36%),
+      radial-gradient(circle at 88% 10%, rgba(4, 120, 87, 0.045), transparent 34%);
+    background-attachment: fixed;
     color: var(--color-ink);
     margin: 0;
     overflow-x: clip;
@@ -55,7 +78,7 @@
   input,
   select,
   textarea {
-    color-scheme: dark;
+    color-scheme: light;
   }
 
   @media (pointer: coarse) {
@@ -67,7 +90,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-gold);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
 }
@@ -83,6 +106,28 @@
 .font-mono-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+/* Subtle broadcast architectural surface helpers */
+.studio-card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  box-shadow: 0 1px 2px rgba(11, 19, 36, 0.04), 0 8px 24px -16px rgba(11, 19, 36, 0.1);
+}
+
+.studio-hero-panel {
+  background: linear-gradient(135deg, #0B1324 0%, #112247 58%, #0E3440 100%);
+}
+
+/* Subtle architectural pitch lines behind headers */
+.pitch-stripe-accent {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(29, 78, 216, 0.03),
+    rgba(29, 78, 216, 0.03) 12px,
+    transparent 12px,
+    transparent 24px
+  );
 }
 
 /* Tighten vertical density on short phones rotated to landscape */

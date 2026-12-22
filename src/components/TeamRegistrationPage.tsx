@@ -10,6 +10,8 @@ import type { RegisteredTeam } from '../types/league';
 import { CountdownTimer } from './CountdownTimer';
 import { TeamCrest } from './TeamCrest';
 
+import pitchBannerImg from '../assets/images/matchday_pitch_banner_1797964466108.jpg';
+
 const FORMATIONS = ['4-3-3', '4-2-3-1', '4-4-2', '3-5-2', '5-3-2'];
 
 interface TeamRegistrationPageProps {
@@ -58,6 +60,7 @@ export function TeamRegistrationPage({
   const [formation, setFormation] = useState(editingTeam?.formation ?? '4-3-3');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [bannerFailed, setBannerFailed] = useState(false);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -154,44 +157,66 @@ export function TeamRegistrationPage({
     }
   };
 
+  const inputBase =
+    'w-full rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface-elevated)] px-3.5 py-2.5 text-sm text-[var(--color-navy)] placeholder:text-[var(--color-ink-subtle)] transition-colors focus:border-[var(--color-accent)] focus:bg-white focus:outline-none';
+
   return (
-    <section className="relative mx-auto max-w-[1200px] px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+    <section className="relative mx-auto max-w-[1200px] px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex items-center gap-2 text-sm font-medium text-[var(--color-ink-muted)] transition-colors hover:text-white"
+        className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--color-ink-muted)] transition-colors hover:text-[var(--color-navy)]"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         <span>Back</span>
       </button>
 
-      <div className="mt-6 flex flex-wrap items-end justify-between gap-6 border-b border-[var(--color-line)] pb-6">
-        <div>
-          <p className="text-xs font-medium tracking-wide text-[var(--color-gold)]">
-            Season 2026 · Team Registration · {availableCount}/{CLUB_LOGOS.length} Logos Available
-          </p>
-          <h1 className="font-display mt-1.5 text-4xl font-bold tracking-tight text-white sm:text-5xl">
-            {editingTeam ? 'Update Your Team' : 'Register Your Team'}
-          </h1>
-          <p className="mt-2 max-w-xl text-sm text-[var(--color-ink-muted)]">
-            Pick an exclusive club crest from top European clubs. Once a player claims a logo, it
-            is locked so no two teams share the same crest.
-          </p>
-        </div>
-        <div className="hidden lg:block w-[360px]">
-          <CountdownTimer size="md" />
+      {/* Architectural Stadium Header Banner */}
+      <div className="relative mt-5 overflow-hidden rounded-2xl bg-[var(--color-navy)] p-6 sm:p-8 text-white shadow-md">
+        {!bannerFailed ? (
+          <img
+            src={pitchBannerImg}
+            alt="Sunlit stadium pitch with striped green turf"
+            referrerPolicy="no-referrer"
+            onError={() => setBannerFailed(true)}
+            className="absolute inset-0 h-full w-full object-cover object-center opacity-40"
+          />
+        ) : (
+          <div aria-hidden="true" className="studio-hero-panel absolute inset-0" />
+        )}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-[#0B1324]/92 via-[#0B1324]/78 to-[#0B1324]/60"
+        />
+
+        <div className="relative flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <p className="font-mono-num text-xs font-semibold uppercase tracking-wider text-blue-300">
+              Season 2026 · Team Registration · {availableCount}/{CLUB_LOGOS.length} Logos Open
+            </p>
+            <h1 className="font-display mt-1.5 text-3xl font-extrabold tracking-tight text-white sm:text-5xl">
+              {editingTeam ? 'Update Your Team' : 'Register Your Team'}
+            </h1>
+            <p className="mt-2 max-w-xl text-sm text-slate-200">
+              Pick an exclusive club crest from top European clubs. Once a player claims a logo, it
+              is locked so no two teams share the same crest.
+            </p>
+          </div>
+          <div className="hidden lg:block w-[360px]">
+            <CountdownTimer size="md" tone="dark" />
+          </div>
         </div>
       </div>
 
       <div className="mt-8 grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
-        {/* Live Club Pass Preview */}
+        {/* Live Club Pass Preview — Signature Deep Navy Membership Card */}
         <div className="lg:col-span-4 lg:sticky lg:top-24">
-          <div className="overflow-hidden rounded-xl border border-[var(--color-gold-line)] bg-gradient-to-br from-[#121D19] via-[#0B1210] to-[#1A1508] p-6 sm:p-7 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3.5 text-xs">
-              <span className="font-medium text-[var(--color-gold)]">
-                Official Club Pass Preview
+          <div className="studio-hero-panel overflow-hidden rounded-2xl border border-slate-800 p-6 sm:p-7 text-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-white/15 pb-3.5 text-xs">
+              <span className="font-bold uppercase tracking-wider text-blue-300">
+                Official Club Pass
               </span>
-              <span className="font-mono-num text-white/60">DEC 20</span>
+              <span className="font-mono-num text-slate-300">DEC 20</span>
             </div>
 
             <div className="my-7 flex flex-col items-center text-center">
@@ -207,39 +232,39 @@ export function TeamRegistrationPage({
                 }}
                 size="xl"
               />
-              <h2 className="font-display mt-4 text-3xl font-bold tracking-tight text-white">
+              <h2 className="font-display mt-4 text-3xl font-extrabold tracking-tight text-white">
                 {teamName.trim() || 'Your Club Name'}
               </h2>
-              <p className="mt-1 text-xs text-[var(--color-gold)]">
+              <p className="mt-1 text-xs font-semibold text-blue-300">
                 {selectedClub.clubName} Crest · {selectedClub.country}
               </p>
-              <p className="mt-1 text-sm text-[var(--color-ink-muted)]">
+              <p className="mt-1 text-sm text-slate-300">
                 {managerName.trim() ? `Managed by ${managerName.trim()}` : 'Manager Name'}
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 border-t border-white/10 pt-4 text-xs">
+            <div className="grid grid-cols-2 gap-4 border-t border-white/15 pt-4 text-xs">
               <div>
-                <span className="block text-[var(--color-ink-subtle)]">Home Ground</span>
-                <span className="mt-0.5 block font-medium text-white truncate">
+                <span className="block text-slate-400">Home Ground</span>
+                <span className="mt-0.5 block font-semibold text-white truncate">
                   {stadium.trim() || 'TBD Arena'}
                 </span>
               </div>
               <div>
-                <span className="block text-[var(--color-ink-subtle)]">Formation</span>
-                <span className="mt-0.5 block font-mono-num font-semibold text-white">
+                <span className="block text-slate-400">Formation</span>
+                <span className="mt-0.5 block font-mono-num font-bold text-white">
                   {formation}
                 </span>
               </div>
               <div>
-                <span className="block text-[var(--color-ink-subtle)]">Captain</span>
-                <span className="mt-0.5 block font-medium text-white truncate">
+                <span className="block text-slate-400">Captain</span>
+                <span className="mt-0.5 block font-semibold text-white truncate">
                   {captain.trim() || managerName.trim() || 'Unassigned'}
                 </span>
               </div>
               <div>
-                <span className="block text-[var(--color-ink-subtle)]">Club Code</span>
-                <span className="mt-0.5 block font-mono-num font-semibold text-[var(--color-gold)]">
+                <span className="block text-slate-400">Club Code</span>
+                <span className="mt-0.5 block font-mono-num font-bold text-blue-300">
                   {selectedClub.code}
                 </span>
               </div>
@@ -250,12 +275,12 @@ export function TeamRegistrationPage({
         {/* Form + 24 Exclusive Club Logos Grid */}
         <form
           onSubmit={handleSubmit}
-          className="space-y-7 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-6 sm:p-8 lg:col-span-8"
+          className="studio-card space-y-7 rounded-2xl p-6 sm:p-8 lg:col-span-8"
         >
           {error && (
             <div
               role="alert"
-              className="rounded-md border border-red-400/40 bg-[var(--color-live-soft)] px-4 py-3 text-sm font-medium text-[var(--color-live)]"
+              className="rounded-lg border border-red-200 bg-[var(--color-live-soft)] px-4 py-3 text-sm font-medium text-[var(--color-live)]"
             >
               {error}
             </div>
@@ -265,7 +290,7 @@ export function TeamRegistrationPage({
           <div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-sm font-semibold text-white">
+                <h3 className="font-display text-lg font-extrabold text-[var(--color-navy)]">
                   Choose Your Exclusive Club Logo *
                 </h3>
                 <p className="mt-0.5 text-xs text-[var(--color-ink-muted)]">
@@ -274,16 +299,16 @@ export function TeamRegistrationPage({
               </div>
             </div>
 
-            <div className="mt-3 flex flex-wrap gap-1.5">
+            <div className="mt-3.5 flex flex-wrap gap-1.5">
               {CLUB_COUNTRIES.map((country) => (
                 <button
                   key={country}
                   type="button"
                   onClick={() => setSelectedCountry(country)}
-                  className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap ${
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                     selectedCountry === country
-                      ? 'border-[var(--color-gold)] bg-[var(--color-gold)] text-[#0A0E0C] font-bold'
-                      : 'border-[var(--color-line)] bg-[var(--color-canvas)] text-[var(--color-ink-muted)] hover:text-white'
+                      ? 'border-[var(--color-navy)] bg-[var(--color-navy)] text-white'
+                      : 'border-[var(--color-line)] bg-[var(--color-surface-elevated)] text-[var(--color-ink-muted)] hover:border-[var(--color-line-strong)] hover:text-[var(--color-navy)]'
                   }`}
                 >
                   {country}
@@ -303,23 +328,23 @@ export function TeamRegistrationPage({
                     disabled={isTaken}
                     onClick={() => handleSelectClub(club.id)}
                     aria-pressed={isSelected}
-                    className={`relative flex flex-col items-center rounded-lg border p-3 text-center transition-all ${
+                    className={`relative flex flex-col items-center rounded-xl border p-3.5 text-center transition-all ${
                       isTaken
-                        ? 'cursor-not-allowed border-[var(--color-line)] bg-[var(--color-canvas)]/60 opacity-45'
+                        ? 'cursor-not-allowed border-[var(--color-line)] bg-[var(--color-canvas)] opacity-45'
                         : isSelected
-                          ? 'border-[var(--color-gold)] bg-[var(--color-gold-soft)] ring-1 ring-[var(--color-gold)]/60'
-                          : 'border-[var(--color-line)] bg-[var(--color-canvas)] hover:border-[var(--color-line-strong)]'
+                          ? 'border-[var(--color-accent)] bg-[var(--color-accent-soft)] ring-1 ring-[var(--color-accent)] shadow-sm'
+                          : 'border-[var(--color-line)] bg-[var(--color-surface-elevated)] hover:border-[var(--color-accent-line)] hover:bg-white'
                     }`}
                   >
                     {isTaken && (
-                      <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-0.5 text-[10px] font-semibold text-[var(--color-live)]">
+                      <span className="absolute top-1.5 right-1.5 inline-flex items-center gap-0.5 text-[10px] font-bold text-[var(--color-live)]">
                         <Lock className="h-3 w-3" aria-hidden="true" />
                         <span>Taken</span>
                       </span>
                     )}
                     {isSelected && (
-                      <span className="absolute top-1.5 right-1.5 text-[var(--color-gold)]">
-                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="absolute top-1.5 right-1.5 text-[var(--color-accent)]">
+                        <Check className="h-4 w-4" aria-hidden="true" />
                       </span>
                     )}
 
@@ -335,7 +360,7 @@ export function TeamRegistrationPage({
                       }}
                       size="md"
                     />
-                    <span className="mt-2 w-full truncate text-xs font-semibold text-white">
+                    <span className="mt-2.5 w-full truncate text-xs font-bold text-[var(--color-navy)]">
                       {club.clubName}
                     </span>
                     <span className="text-[11px] text-[var(--color-ink-subtle)]">
@@ -352,7 +377,7 @@ export function TeamRegistrationPage({
               <div>
                 <label
                   htmlFor="team-name"
-                  className="mb-1.5 block text-xs font-medium text-[var(--color-ink-muted)]"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--color-navy)]"
                 >
                   Team / Club Name *
                 </label>
@@ -364,14 +389,14 @@ export function TeamRegistrationPage({
                   value={teamName}
                   onChange={(e) => setTeamName(e.target.value)}
                   placeholder={`e.g. ${selectedClub.clubName}`}
-                  className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3.5 py-2.5 text-sm text-white placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-gold)] focus:outline-none"
+                  className={inputBase}
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="manager-name"
-                  className="mb-1.5 block text-xs font-medium text-[var(--color-ink-muted)]"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--color-navy)]"
                 >
                   Manager / Player Name *
                 </label>
@@ -383,7 +408,7 @@ export function TeamRegistrationPage({
                   value={managerName}
                   onChange={(e) => setManagerName(e.target.value)}
                   placeholder="Your name or gamer tag"
-                  className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3.5 py-2.5 text-sm text-white placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-gold)] focus:outline-none"
+                  className={inputBase}
                 />
               </div>
             </div>
@@ -392,7 +417,7 @@ export function TeamRegistrationPage({
               <div>
                 <label
                   htmlFor="contact-info"
-                  className="mb-1.5 block text-xs font-medium text-[var(--color-ink-muted)]"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--color-navy)]"
                 >
                   Email / WhatsApp / Handle *
                 </label>
@@ -404,14 +429,14 @@ export function TeamRegistrationPage({
                   value={contact}
                   onChange={(e) => setContact(e.target.value)}
                   placeholder="name@email.com or @handle"
-                  className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3.5 py-2.5 text-sm text-white placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-gold)] focus:outline-none"
+                  className={inputBase}
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="home-stadium"
-                  className="mb-1.5 block text-xs font-medium text-[var(--color-ink-muted)]"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--color-navy)]"
                 >
                   Home Stadium *
                 </label>
@@ -423,7 +448,7 @@ export function TeamRegistrationPage({
                   value={stadium}
                   onChange={(e) => setStadium(e.target.value)}
                   placeholder="e.g. Stamford Bridge"
-                  className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3.5 py-2.5 text-sm text-white placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-gold)] focus:outline-none"
+                  className={inputBase}
                 />
               </div>
             </div>
@@ -432,7 +457,7 @@ export function TeamRegistrationPage({
               <div>
                 <label
                   htmlFor="captain-name"
-                  className="mb-1.5 block text-xs font-medium text-[var(--color-ink-muted)]"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--color-navy)]"
                 >
                   Team Captain (Optional)
                 </label>
@@ -443,12 +468,12 @@ export function TeamRegistrationPage({
                   value={captain}
                   onChange={(e) => setCaptain(e.target.value)}
                   placeholder="Star player or captain"
-                  className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3.5 py-2.5 text-sm text-white placeholder:text-[var(--color-ink-subtle)] focus:border-[var(--color-gold)] focus:outline-none"
+                  className={inputBase}
                 />
               </div>
 
               <div>
-                <span className="mb-1.5 block text-xs font-medium text-[var(--color-ink-muted)]">
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--color-navy)]">
                   Preferred Formation
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -457,10 +482,10 @@ export function TeamRegistrationPage({
                       key={f}
                       type="button"
                       onClick={() => setFormation(f)}
-                      className={`rounded-md border px-2.5 py-2 font-mono-num text-xs font-semibold transition-colors whitespace-nowrap ${
+                      className={`rounded-lg border px-3 py-2 font-mono-num text-xs font-semibold transition-colors whitespace-nowrap ${
                         formation === f
-                          ? 'border-[var(--color-gold)] bg-[var(--color-gold-soft)] text-[var(--color-gold)]'
-                          : 'border-[var(--color-line-strong)] bg-[var(--color-canvas)] text-[var(--color-ink-muted)] hover:text-white'
+                          ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white'
+                          : 'border-[var(--color-line-strong)] bg-[var(--color-surface-elevated)] text-[var(--color-ink-muted)] hover:text-[var(--color-navy)]'
                       }`}
                     >
                       {f}
@@ -478,7 +503,7 @@ export function TeamRegistrationPage({
             <button
               type="submit"
               disabled={saving || (availableCount === 0 && !editingTeam)}
-              className="group inline-flex items-center gap-2 rounded-md bg-[var(--color-gold)] px-6 py-3 text-sm font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)] disabled:opacity-40 whitespace-nowrap shrink-0"
+              className="group inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-6 py-3 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[var(--color-accent-hover)] disabled:opacity-40 whitespace-nowrap shrink-0"
             >
               {saving ? (
                 <>

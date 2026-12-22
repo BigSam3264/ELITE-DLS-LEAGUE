@@ -222,9 +222,12 @@ export function MatchModal({
     onClose();
   };
 
+  const fieldCls =
+    'w-full rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface-elevated)] px-3 py-2 text-sm text-[var(--color-navy)] focus:border-[var(--color-accent)] focus:bg-white focus:outline-none disabled:opacity-50';
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1324]/60 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="match-modal-title"
@@ -232,16 +235,16 @@ export function MatchModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-[var(--color-line-strong)] bg-[var(--color-surface)] shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[var(--color-line)] px-5 py-4">
+      <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[var(--color-line)] bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[var(--color-line)] bg-[var(--color-surface-elevated)] px-5 py-4">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] text-[var(--color-gold)]">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent)] text-white shadow-sm">
               <Upload className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
               <h2
                 id="match-modal-title"
-                className="font-display text-2xl font-bold leading-none tracking-tight text-white"
+                className="font-display text-xl font-extrabold leading-none tracking-tight text-[var(--color-navy)]"
               >
                 {isNew ? 'Upload Result & Scorers' : 'Upload / Edit Result & Scorers'}
               </h2>
@@ -254,7 +257,7 @@ export function MatchModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-md p-1.5 text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-surface-subtle)] hover:text-white"
+            className="rounded-lg p-1.5 text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-navy)]"
           >
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -262,27 +265,27 @@ export function MatchModal({
 
         <form onSubmit={handleSubmit} className="space-y-4 p-5">
           {error && (
-            <div className="rounded-md border border-red-400/40 bg-[var(--color-live-soft)] px-3 py-2 text-xs font-medium text-[var(--color-live)]">
+            <div className="rounded-lg border border-red-200 bg-[var(--color-live-soft)] px-3 py-2 text-xs font-medium text-[var(--color-live)]">
               {error}
             </div>
           )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
                 Round
               </label>
               <select
                 value={round}
                 onChange={(e) => setRound(Number(e.target.value) as 1 | 2)}
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white"
+                className={fieldCls}
               >
                 <option value={1}>Round 1</option>
                 <option value={2}>Round 2</option>
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
                 Matchday
               </label>
               <input
@@ -291,14 +294,14 @@ export function MatchModal({
                 max={99}
                 value={matchday}
                 onChange={(e) => setMatchday(Number(e.target.value))}
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 font-mono-num text-sm text-white"
+                className={`${fieldCls} font-mono-num`}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
                 Home Team
               </label>
               <select
@@ -310,7 +313,7 @@ export function MatchModal({
                   const found = teams.find((t) => t.id === id);
                   if (found && isNew) setVenue(found.stadium);
                 }}
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white disabled:opacity-60"
+                className={fieldCls}
               >
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -320,14 +323,14 @@ export function MatchModal({
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
                 Away Team
               </label>
               <select
                 value={awayTeamId}
                 disabled={!isNew}
                 onChange={(e) => setAwayTeamId(e.target.value)}
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white disabled:opacity-60"
+                className={fieldCls}
               >
                 {teams.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -340,7 +343,7 @@ export function MatchModal({
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
                 Status
               </label>
               <select
@@ -356,7 +359,7 @@ export function MatchModal({
                     setAwayScore(0);
                   }
                 }}
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white"
+                className={fieldCls}
               >
                 <option value="scheduled">Scheduled</option>
                 <option value="live">Live</option>
@@ -365,7 +368,7 @@ export function MatchModal({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
                 {homeTeam?.code ?? 'Home'} Goals
               </label>
               <input
@@ -375,12 +378,12 @@ export function MatchModal({
                 disabled={status === 'scheduled'}
                 value={homeScore}
                 onChange={(e) => setHomeScore(Number(e.target.value))}
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 font-mono-num text-sm text-white disabled:opacity-50"
+                className={`${fieldCls} font-mono-num font-bold`}
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
                 {awayTeam?.code ?? 'Away'} Goals
               </label>
               <input
@@ -390,36 +393,36 @@ export function MatchModal({
                 disabled={status === 'scheduled'}
                 value={awayScore}
                 onChange={(e) => setAwayScore(Number(e.target.value))}
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 font-mono-num text-sm text-white disabled:opacity-50"
+                className={`${fieldCls} font-mono-num font-bold`}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
                 Date
               </label>
               <input
                 type="date"
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 font-mono-num text-sm text-white"
+                className={`${fieldCls} font-mono-num`}
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
                 Kickoff
               </label>
               <input
                 type="time"
                 value={kickoff}
                 onChange={(e) => setKickoff(e.target.value)}
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 font-mono-num text-sm text-white"
+                className={`${fieldCls} font-mono-num`}
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+              <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
                 Minute
               </label>
               <input
@@ -429,13 +432,13 @@ export function MatchModal({
                 disabled={status !== 'live'}
                 value={minute}
                 onChange={(e) => setMinute(Number(e.target.value))}
-                className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 font-mono-num text-sm text-white disabled:opacity-50"
+                className={`${fieldCls} font-mono-num`}
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-[var(--color-ink-muted)]">
+            <label className="mb-1 block text-xs font-semibold text-[var(--color-navy)]">
               Venue
             </label>
             <input
@@ -444,14 +447,14 @@ export function MatchModal({
               maxLength={60}
               onChange={(e) => setVenue(e.target.value)}
               placeholder="Stadium name"
-              className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-3 py-2 text-sm text-white"
+              className={fieldCls}
             />
           </div>
 
           {status !== 'scheduled' && homeTeam && awayTeam && (
             <div className="border-t border-[var(--color-line)] pt-4">
-              <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold text-white">
-                <Target className="h-3.5 w-3.5 text-[var(--color-gold)]" aria-hidden="true" />
+              <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-bold text-[var(--color-navy)]">
+                <Target className="h-3.5 w-3.5 text-[var(--color-accent)]" aria-hidden="true" />
                 <span>Goal Scorers &amp; Assists</span>
               </p>
 
@@ -462,10 +465,12 @@ export function MatchModal({
                     return (
                       <li
                         key={ev.id}
-                        className="flex items-center justify-between rounded-md bg-[var(--color-surface-elevated)] px-3 py-1.5 text-xs"
+                        className="flex items-center justify-between rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-elevated)] px-3 py-1.5 text-xs"
                       >
                         <span className="truncate pr-2">
-                          <span className="font-semibold text-white">{ev.player}</span>
+                          <span className="font-semibold text-[var(--color-navy)]">
+                            {ev.player}
+                          </span>
                           {ev.assist && (
                             <span className="text-[var(--color-ink-muted)]">
                               {' '}
@@ -475,7 +480,7 @@ export function MatchModal({
                           <span className="text-[var(--color-ink-subtle)]">
                             · {team?.code} ·{' '}
                           </span>
-                          <span className="font-mono-num text-[var(--color-gold)]">
+                          <span className="font-mono-num font-bold text-[var(--color-accent)]">
                             {ev.minute}&apos;
                           </span>
                         </span>
@@ -500,7 +505,7 @@ export function MatchModal({
                   maxLength={40}
                   onChange={(e) => setScorerName(e.target.value)}
                   placeholder="Scorer name"
-                  className="col-span-1 w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-2.5 py-1.5 text-xs text-white sm:col-span-2"
+                  className="col-span-1 w-full rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface-elevated)] px-2.5 py-1.5 text-xs text-[var(--color-navy)] focus:border-[var(--color-accent)] focus:bg-white focus:outline-none sm:col-span-2"
                 />
                 <input
                   type="text"
@@ -508,7 +513,7 @@ export function MatchModal({
                   maxLength={40}
                   onChange={(e) => setAssistName(e.target.value)}
                   placeholder="Assist (optional)"
-                  className="col-span-1 w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-2.5 py-1.5 text-xs text-white sm:col-span-2"
+                  className="col-span-1 w-full rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface-elevated)] px-2.5 py-1.5 text-xs text-[var(--color-navy)] focus:border-[var(--color-accent)] focus:bg-white focus:outline-none sm:col-span-2"
                 />
                 <select
                   value={
@@ -517,7 +522,7 @@ export function MatchModal({
                       : homeTeamId
                   }
                   onChange={(e) => setScorerTeamId(e.target.value)}
-                  className="rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-2 py-1.5 text-xs text-white"
+                  className="rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface-elevated)] px-2 py-1.5 text-xs text-[var(--color-navy)]"
                 >
                   <option value={homeTeam.id}>{homeTeam.code}</option>
                   <option value={awayTeam.id}>{awayTeam.code}</option>
@@ -530,12 +535,12 @@ export function MatchModal({
                   onChange={(e) => setScorerMinute(Number(e.target.value))}
                   aria-label="Goal minute"
                   placeholder="Min"
-                  className="w-full rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-2 py-1.5 font-mono-num text-xs text-white"
+                  className="w-full rounded-lg border border-[var(--color-line-strong)] bg-[var(--color-surface-elevated)] px-2 py-1.5 font-mono-num text-xs text-[var(--color-navy)]"
                 />
                 <button
                   type="button"
                   onClick={handleAddEvent}
-                  className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-md border border-[var(--color-gold-line)] bg-[var(--color-gold-soft)] px-2.5 py-1.5 text-xs font-semibold text-[var(--color-gold)] hover:bg-[var(--color-gold)] hover:text-[#0A0E0C] whitespace-nowrap transition-colors"
+                  className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] px-2.5 py-1.5 text-xs font-bold text-[var(--color-accent)] hover:bg-[var(--color-accent)] hover:text-white whitespace-nowrap transition-colors"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Add Goal &amp; Assist</span>
@@ -552,7 +557,7 @@ export function MatchModal({
                   onDelete(match.id);
                   onClose();
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-live)] transition-opacity hover:opacity-80"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-live)] transition-opacity hover:opacity-80"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Delete Match</span>
@@ -565,13 +570,13 @@ export function MatchModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-md border border-[var(--color-line-strong)] bg-[var(--color-canvas)] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--color-surface-elevated)]"
+                className="rounded-lg border border-[var(--color-line-strong)] bg-white px-4 py-2 text-xs font-semibold text-[var(--color-ink-muted)] transition-colors hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-navy)]"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-gold)] px-4 py-2 text-xs font-bold text-[#0A0E0C] transition-colors hover:bg-[var(--color-gold-hover)]"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-accent)] px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[var(--color-accent-hover)]"
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{isNew ? 'Upload Result & Scorers' : 'Save Result & Scorers'}</span>

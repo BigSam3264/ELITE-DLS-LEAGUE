@@ -9,8 +9,9 @@ import { RulesModal } from './components/RulesAndRegulations';
 import { SignUpPage } from './components/SignUpPage';
 import { TeamRegistrationPage } from './components/TeamRegistrationPage';
 import { UserDashboardPage } from './components/UserDashboardPage';
+import { onAuthStateChanged } from 'firebase/auth';
+import { ADMIN_EMAIL, auth } from './firebase';
 import {
-  clearAllLeagueDataDocs,
   deleteMatchDoc,
   removeTeamAndReleaseLogo,
   replaceScheduleMatches,
@@ -22,6 +23,15 @@ import {
   subscribeLeagueData,
 } from './services/leagueStore';
 import type { AppealRecord, AuthSession, Match, RegisteredTeam } from './types/league';
+import {
+  clearPendingMatchWrites,
+  loadLastAdminAction,
+  loadPendingMatchWrites,
+  mergePendingWritesIntoMatches,
+  queuePendingMatchWrites,
+  saveLastAdminAction,
+  type LastAdminAction,
+} from './utils/adminSync';
 import { getCountdownParts, LEAGUE_START_DATE } from './utils/countdown';
 import { evaluateRingerStage, playDoubleAlertRinger } from './utils/ringer';
 import {
@@ -74,9 +84,19 @@ function loadRingerMuted(): boolean {
   }
 }
 
+function hasMatchProgress(match: Match): boolean {
+  return Boolean(
+    match.status === 'final' ||
+      match.status === 'live' ||
+      match.autoDraw ||
+      match.resultUploadedByAdmin ||
+      (match.events && match.events.length > 0)
+  );
+}
+
 function mergePreservedResults(existing: Match[], generated: Match[]): Match[] {
   const usedIds = new Set<string>();
-  return generated.map((fresh) => {
+  const merged = generated.map((fresh) => {
     const exact = existing.find(
       (old) =>
         !usedIds.has(old.id) &&
@@ -84,7 +104,7 @@ function mergePreservedResults(existing: Match[], generated: Match[]): Match[] {
         old.homeTeamId === fresh.homeTeamId &&
         old.awayTeamId === fresh.awayTeamId
     );
-    const fallback =
+    const swapped =
       exact ??
       existing.find(
         (old) =>
@@ -93,27 +113,44 @@ function mergePreservedResults(existing: Match[], generated: Match[]): Match[] {
           old.homeTeamId === fresh.awayTeamId &&
           old.awayTeamId === fresh.homeTeamId
       );
-    if (!fallback) return fresh;
-    const hasProgress =
-      fallback.status === 'final' ||
-      fallback.status === 'live' ||
-      fallback.autoDraw ||
-      fallback.resultUploadedByAdmin ||
-      (fallback.events && fallback.events.length > 0);
-    if (!hasProgress) return fresh;
-    usedIds.add(fallback.id);
+    const crossRound =
+      swapped ??
+      existing.find(
+        (old) =>
+          !usedIds.has(old.id) &&
+          ((old.homeTeamId === fresh.homeTeamId && old.awayTeamId === fresh.awayTeamId) ||
+            (old.homeTeamId === fresh.awayTeamId && old.awayTeamId === fresh.homeTeamId))
+      );
+
+    if (!crossRound) return fresh;
+    const shouldPreserve = hasMatchProgress(crossRound) || Boolean(crossRound.postedByAdmin);
+    if (!shouldPreserve) return fresh;
+
+    usedIds.add(crossRound.id);
+    const sameOrientation = crossRound.homeTeamId === fresh.homeTeamId;
     return {
       ...fresh,
-      homeScore: fallback.homeScore,
-      awayScore: fallback.awayScore,
-      status: fallback.status,
-      minute: fallback.minute,
-      autoDraw: fallback.autoDraw,
-      resultUploadedByAdmin: fallback.resultUploadedByAdmin,
-      postedByAdmin: Boolean(fallback.postedByAdmin || fallback.status === 'final'),
-      events: fallback.events ?? [],
+      homeScore: sameOrientation ? crossRound.homeScore : crossRound.awayScore,
+      awayScore: sameOrientation ? crossRound.awayScore : crossRound.homeScore,
+      status: crossRound.status,
+      minute: crossRound.minute,
+      autoDraw: crossRound.autoDraw,
+      resultUploadedByAdmin: crossRound.resultUploadedByAdmin,
+      postedByAdmin: Boolean(crossRound.postedByAdmin || hasMatchProgress(crossRound)),
+      releasedAt: crossRound.releasedAt || fresh.releasedAt,
+      deadlineAt: crossRound.deadlineAt || fresh.deadlineAt,
+      events: crossRound.events ?? [],
     };
   });
+
+  // Never delete unmatched matches that already have uploaded results, live scores, or auto-draws
+  for (const old of existing) {
+    if (!usedIds.has(old.id) && hasMatchProgress(old)) {
+      merged.push(old);
+    }
+  }
+
+  return merged;
 }
 
 export default function App() {
@@ -127,6 +164,12 @@ export default function App() {
   const [syncError, setSyncError] = useState<string>('');
   const [teamsLoaded, setTeamsLoaded] = useState(false);
   const [matchesLoaded, setMatchesLoaded] = useState(false);
+  const [lastAdminAction, setLastAdminAction] = useState<LastAdminAction | null>(
+    loadLastAdminAction
+  );
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(
+    () => Object.keys(loadPendingMatchWrites()).length
+  );
 
   const [alertedStagesByMatch, setAlertedStagesByMatch] = useState<Record<string, 0 | 1 | 2>>(
     loadRingerStages
@@ -138,7 +181,7 @@ export default function App() {
   const [userTeamId, setUserTeamId] = useState<string | null>(null);
   const [editingTeam, setEditingTeam] = useState<RegisteredTeam | null>(null);
 
-  // Strict wiring: Sign Up / Log In on launch
+  // Strict wiring: Sign Up / Log In on launch (admin auto-restores across refreshes via Firebase Auth)
   const [view, setView] = useState<AppView>('auth');
   const [countdownFinished, setCountdownFinished] = useState<boolean>(
     () => getCountdownParts().isComplete
@@ -153,7 +196,43 @@ export default function App() {
   const roleRef = useRef<AuthSession['role'] | null>(null);
   const persistingAutoDrawIdsRef = useRef<Set<string>>(new Set());
   const autoPostingScheduleRef = useRef(false);
+  const replayingPendingRef = useRef(false);
   const lastRebuiltKeyRef = useRef<string>('');
+
+  const recordAdminAction = (label: string) => {
+    const action: LastAdminAction = { label, at: new Date().toISOString() };
+    setLastAdminAction(action);
+    saveLastAdminAction(action);
+  };
+
+  const replayPendingMatchWrites = async () => {
+    if (replayingPendingRef.current) return;
+    const pendingMap = loadPendingMatchWrites();
+    const pendingList = Object.values(pendingMap);
+    if (pendingList.length === 0) {
+      setPendingSyncCount(0);
+      return;
+    }
+
+    replayingPendingRef.current = true;
+    setPendingSyncCount(pendingList.length);
+    try {
+      await saveMatchesBatch(pendingList);
+      clearPendingMatchWrites(pendingList.map((m) => m.id));
+      const remaining = Object.keys(loadPendingMatchWrites()).length;
+      setPendingSyncCount(remaining);
+      setSyncError('');
+      recordAdminAction(
+        `Auto-synced ${pendingList.length} pending ${pendingList.length === 1 ? 'update' : 'updates'} after refresh`
+      );
+    } catch {
+      setSyncError(
+        'Pending match changes are safely saved locally and will auto-sync once the connection returns.'
+      );
+    } finally {
+      replayingPendingRef.current = false;
+    }
+  };
 
   useEffect(() => {
     matchesRef.current = matches;
@@ -162,6 +241,33 @@ export default function App() {
   useEffect(() => {
     roleRef.current = session?.role ?? null;
   }, [session?.role]);
+
+  // Restore verified Admin session immediately after browser refresh and auto-sync any pending actions
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
+      if (!fbUser) return;
+      const email = (fbUser.email ?? '').toLowerCase();
+      if (email === ADMIN_EMAIL && fbUser.emailVerified) {
+        setSession((prev) =>
+          prev?.role === 'admin'
+            ? prev
+            : {
+                username: 'League Admin',
+                usernameKey: 'league_admin',
+                displayName: fbUser.displayName || 'League Administrator',
+                email,
+                role: 'admin',
+                authMethod: 'google',
+                signedInAt: new Date().toISOString(),
+              }
+        );
+        setView((prev) => (prev === 'auth' ? 'admin' : prev));
+        void replayPendingMatchWrites();
+      }
+    });
+    return () => unsubAuth();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Live cross-device Firestore subscription (teams, matches, appeals, league release state)
   useEffect(() => {
@@ -173,7 +279,9 @@ export default function App() {
       },
       onMatches: (rows) => {
         setSyncError('');
-        const res = applyAutoDraws(rows, Date.now());
+        const pendingMap = loadPendingMatchWrites();
+        const withPending = mergePendingWritesIntoMatches(rows, pendingMap);
+        const res = applyAutoDraws(withPending, Date.now());
         setMatches(res.matches);
         setMatchesLoaded(true);
 
@@ -225,7 +333,8 @@ export default function App() {
   // Strictly unlock fixtures ONLY when the 12:00 AM Sunday countdown finishes
   const leagueStarted = countdownFinished;
 
-  // Automatically generate & keep ALL registered teams grouped into daily matchdays (N/2 fixtures per matchday, zero repeats)
+  // Automatically generate initial daily matchdays ONLY when schedule is empty or strictly unposted/unplayed.
+  // Never silently replace schedules once any fixture has been posted, started, or finalized.
   useEffect(() => {
     if (!teamsLoaded || !matchesLoaded) return;
     if (!countdownFinished || teams.length < 2) return;
@@ -233,10 +342,9 @@ export default function App() {
     if (!needsDailyScheduleRebuild(matches, teams)) return;
 
     const hasPostedOrFinal = matches.some(
-      (m) => m.postedByAdmin || m.status === 'final' || m.autoDraw
+      (m) => m.postedByAdmin || hasMatchProgress(m)
     );
-    // Allow auto-rebuild for anyone when empty/unposted, and for admin anytime (preserving uploaded scores!)
-    if (hasPostedOrFinal && session?.role !== 'admin') return;
+    if (hasPostedOrFinal) return;
 
     const rebuildKey = `${teams.map((t) => t.id).sort().join(',')}|${matches.length}|${matches.filter((m) => m.status === 'final').length}`;
     if (lastRebuiltKeyRef.current === rebuildKey) return;
@@ -247,10 +355,14 @@ export default function App() {
     const rawSchedule = generateLeagueSchedule(teams, LEAGUE_START_DATE, false);
     const nextSchedule = mergePreservedResults(matches, rawSchedule);
     setMatches(nextSchedule);
-    void replaceScheduleMatches(prevIds, nextSchedule).finally(() => {
-      autoPostingScheduleRef.current = false;
-    });
-  }, [teamsLoaded, matchesLoaded, countdownFinished, teams, matches, session?.role]);
+    void replaceScheduleMatches(prevIds, nextSchedule)
+      .catch(() => {
+        setSyncError('Could not save the generated schedule. Please check your connection and try again.');
+      })
+      .finally(() => {
+        autoPostingScheduleRef.current = false;
+      });
+  }, [teamsLoaded, matchesLoaded, countdownFinished, teams, matches]);
 
   // Automatically reveal Matchday 1 view the moment the countdown finishes for waiting users
   useEffect(() => {
@@ -455,10 +567,14 @@ export default function App() {
     const appealsToDelete = appeals.filter((ap) => ap.teamId === id);
     const nextTeams = teams.filter((t) => t.id !== id);
     const unlocked = getCountdownParts().isComplete;
-    const nextSchedule =
+    const rawSchedule =
       unlocked && nextTeams.length >= 2
         ? generateLeagueSchedule(nextTeams, LEAGUE_START_DATE, false)
         : [];
+    const nextSchedule =
+      unlocked && nextTeams.length >= 2
+        ? mergePreservedResults(matches, rawSchedule)
+        : matches.filter(hasMatchProgress);
 
     setTeams(nextTeams);
     setAppeals((prev) => prev.filter((ap) => ap.teamId !== id));
@@ -470,12 +586,16 @@ export default function App() {
       setUserTeamId(null);
     }
 
-    void removeTeamAndReleaseLogo(targetTeam, appealsToDelete);
+    void removeTeamAndReleaseLogo(targetTeam, appealsToDelete).catch(() => {
+      setSyncError('Could not remove team from database. Please check your connection and try again.');
+    });
     if (unlocked) {
       void replaceScheduleMatches(
         matches.map((m) => m.id),
         nextSchedule
-      );
+      ).catch(() => {
+        setSyncError('Could not update schedule after team removal. Please try again.');
+      });
     }
   };
 
@@ -490,7 +610,11 @@ export default function App() {
     void replaceScheduleMatches(
       matches.map((m) => m.id),
       nextSchedule
-    );
+    )
+      .then(() => setSyncError(''))
+      .catch(() => {
+        setSyncError('Could not rebuild schedule in database. Please try again.');
+      });
   };
 
   const handleSimulateAutoDraw = (matchId: string) => {
@@ -516,7 +640,20 @@ export default function App() {
       delete next[matchId];
       return next;
     });
-    void saveMatchDoc(autoDrawn);
+    queuePendingMatchWrites([autoDrawn]);
+    setPendingSyncCount(Object.keys(loadPendingMatchWrites()).length);
+    recordAdminAction(`Applied 24h auto-draw on Matchday ${target.matchday}`);
+    void saveMatchDoc(autoDrawn)
+      .then(() => {
+        clearPendingMatchWrites([autoDrawn.id]);
+        setPendingSyncCount(Object.keys(loadPendingMatchWrites()).length);
+        setSyncError('');
+      })
+      .catch(() => {
+        setSyncError(
+          'Auto-draw saved locally and will auto-sync to the database when connection returns.'
+        );
+      });
   };
 
   const handleSubmitAppeal = (
@@ -554,6 +691,7 @@ export default function App() {
     };
     setAppeals((prev) => [record, ...prev]);
     void saveAppealDoc(record);
+    recordAdminAction(`Submitted admin appeal ${appealNumber}/${MAX_LEAGUE_APPEALS}`);
 
     if (reopen) {
       const target = matches.find((m) => m.id === matchId);
@@ -573,7 +711,12 @@ export default function App() {
           events: [],
         };
         setMatches((prev) => prev.map((m) => (m.id === matchId ? reopened : m)));
-        void saveMatchDoc(reopened);
+        queuePendingMatchWrites([reopened]);
+        setPendingSyncCount(Object.keys(loadPendingMatchWrites()).length);
+        void saveMatchDoc(reopened).then(() => {
+          clearPendingMatchWrites([reopened.id]);
+          setPendingSyncCount(Object.keys(loadPendingMatchWrites()).length);
+        });
       }
       setAlertedStagesByMatch((prev) => {
         if (!(matchId in prev)) return prev;
@@ -615,7 +758,24 @@ export default function App() {
         return next;
       });
     }
-    void saveMatchDoc(updated);
+    queuePendingMatchWrites([updated]);
+    setPendingSyncCount(Object.keys(loadPendingMatchWrites()).length);
+    recordAdminAction(
+      posting
+        ? `Posted Matchday ${target.matchday} fixture`
+        : `Hid Matchday ${target.matchday} fixture from User Page`
+    );
+    void saveMatchDoc(updated)
+      .then(() => {
+        clearPendingMatchWrites([updated.id]);
+        setPendingSyncCount(Object.keys(loadPendingMatchWrites()).length);
+        setSyncError('');
+      })
+      .catch(() => {
+        setSyncError(
+          'Fixture change saved locally and will auto-sync to the database when connection returns.'
+        );
+      });
   };
 
   const handlePostMatchdayFixtures = (matchday: number) => {
@@ -643,7 +803,22 @@ export default function App() {
     });
 
     setMatches((prev) => prev.map((m) => updatedById.get(m.id) ?? m));
-    void saveMatchesBatch(updatedList);
+    queuePendingMatchWrites(updatedList);
+    setPendingSyncCount(Object.keys(loadPendingMatchWrites()).length);
+    recordAdminAction(
+      `Posted Matchday ${matchday} (${updatedList.length} ${updatedList.length === 1 ? 'fixture' : 'fixtures'})`
+    );
+    void saveMatchesBatch(updatedList)
+      .then(() => {
+        clearPendingMatchWrites(updatedList.map((m) => m.id));
+        setPendingSyncCount(Object.keys(loadPendingMatchWrites()).length);
+        setSyncError('');
+      })
+      .catch(() => {
+        setSyncError(
+          `Matchday ${matchday} is queued locally and will auto-sync once the connection returns.`
+        );
+      });
   };
 
   const handleSaveMatch = (savedMatch: Match, isNew: boolean) => {
@@ -663,33 +838,48 @@ export default function App() {
         return next;
       });
     }
-    void saveMatchDoc(savedMatch);
+    const homeName = teams.find((t) => t.id === savedMatch.homeTeamId)?.teamName ?? 'Home';
+    const awayName = teams.find((t) => t.id === savedMatch.awayTeamId)?.teamName ?? 'Away';
+    queuePendingMatchWrites([savedMatch]);
+    setPendingSyncCount(Object.keys(loadPendingMatchWrites()).length);
+    recordAdminAction(
+      `Saved MD ${savedMatch.matchday}: ${homeName} ${savedMatch.homeScore}–${savedMatch.awayScore} ${awayName}`
+    );
+    void saveMatchDoc(savedMatch)
+      .then(() => {
+        clearPendingMatchWrites([savedMatch.id]);
+        setPendingSyncCount(Object.keys(loadPendingMatchWrites()).length);
+        setSyncError('');
+      })
+      .catch(() => {
+        setSyncError(
+          'Result is safely saved locally and will auto-sync to the database after refresh or once online.'
+        );
+      });
   };
 
   const handleDeleteMatch = (matchId: string) => {
     if (session?.role !== 'admin') return;
     setMatches((prev) => prev.filter((m) => m.id !== matchId));
+    clearPendingMatchWrites([matchId]);
+    setPendingSyncCount(Object.keys(loadPendingMatchWrites()).length);
     setAlertedStagesByMatch((prev) => {
       if (!(matchId in prev)) return prev;
       const next = { ...prev };
       delete next[matchId];
       return next;
     });
-    void deleteMatchDoc(matchId);
+    recordAdminAction('Removed a custom fixture');
+    void deleteMatchDoc(matchId)
+      .then(() => setSyncError(''))
+      .catch(() => {
+        setSyncError('Could not delete match from database. Please try again.');
+      });
   };
 
   const handleResetLeague = () => {
-    if (session?.role !== 'admin') return;
-    const prevTeams = teams;
-    const prevMatches = matches;
-    const prevAppeals = appeals;
-
-    setTeams([]);
-    setMatches([]);
-    setAppeals([]);
-    setAlertedStagesByMatch({});
-    setUserTeamId(null);
-    void clearAllLeagueDataDocs(prevTeams, prevMatches, prevAppeals);
+    // League data clearing is permanently disabled so records can never be wiped.
+    setSyncError('League data clearing is disabled to protect all accounts, teams, and results.');
   };
 
   const handleNavigate = (nextView: AppView) => {
@@ -761,7 +951,7 @@ export default function App() {
             role="alert"
             className="mx-auto mt-3 max-w-[1200px] px-4 sm:px-6 lg:px-8"
           >
-            <div className="rounded-lg border border-amber-500/40 bg-amber-950/50 px-4 py-2 text-xs text-amber-200">
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900 shadow-sm">
               {syncError}
             </div>
           </div>
@@ -826,6 +1016,8 @@ export default function App() {
             alertedStagesByMatch={alertedStagesByMatch}
             activeRingerAlerts={activeRingerAlerts}
             nowMs={ringerNowMs}
+            lastAdminAction={lastAdminAction}
+            pendingSyncCount={pendingSyncCount}
             onToggleRingerMute={() => setRingerMuted((prev) => !prev)}
             onTestRinger={() => {
               playDoubleAlertRinger();
@@ -877,7 +1069,7 @@ export default function App() {
             onClick={handleOpenAdminUploader}
             title="Upload Match Results & Scorers"
             aria-label="Upload Match Results and Scorers"
-            className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] z-40 inline-flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-[var(--color-gold)] text-[#0A0E0C] shadow-lg shadow-black/50 transition-transform hover:scale-105 hover:bg-[var(--color-gold-hover)]"
+            className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] z-40 inline-flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-[var(--color-accent)] text-white shadow-[0_10px_28px_-6px_rgba(29,78,216,0.55)] transition-transform hover:scale-105 hover:bg-[var(--color-accent-hover)]"
           >
             <Upload className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
           </button>
